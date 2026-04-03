@@ -2,6 +2,9 @@
 Unit tests for JobSpy MCP Server
 """
 
+import json
+import uuid
+
 import pytest
 import asyncio
 from unittest.mock import Mock, patch, MagicMock
@@ -26,6 +29,7 @@ from jobspy_mcp_server.guardrails import (
     RESULTS_WANTED_MAX,
     RESULTS_WANTED_MIN,
     SITES_MAX,
+    VALID_OUTPUT_FORMATS,
 )
 
 
@@ -405,6 +409,180 @@ class TestInputGuardrails:
         mock_scrape.return_value = pd.DataFrame()
         result = asyncio.run(scrape_jobs_tool(search_term="test", ctx=mock_context))
         assert "Error" not in result
+
+
+class TestJsonOutputFormat:
+    """Tests for the JSON output format feature."""
+
+    JSON_KEYS = {
+        "id", "company_name", "role_title", "description", "job_url",
+        "status", "language", "match_score", "prep_notes",
+        "source_platform", "filter_reason", "created_at", "modified_at",
+        "is_deleted",
+    }
+
+    @pytest.fixture
+    def mock_context(self):
+        ctx = Mock()
+        async def async_noop(*args, **kwargs):
+            pass
+        ctx.info = MagicMock(side_effect=async_noop)
+        ctx.warning = MagicMock(side_effect=async_noop)
+        ctx.error = MagicMock(side_effect=async_noop)
+        ctx.report_progress = MagicMock(side_effect=async_noop)
+        return ctx
+
+    @pytest.fixture
+    def sample_jobs_df(self):
+        return pd.DataFrame([
+            {
+                'title': 'Senior Android Engineer',
+                'company': 'Acme Corp',
+                'location': 'San Francisco, CA',
+                'site': 'linkedin',
+                'job_type': 'fulltime',
+                'date_posted': '2026-04-01',
+                'min_amount': 150000,
+                'max_amount': 200000,
+                'currency': 'USD',
+                'interval': 'yearly',
+                'is_remote': False,
+                'job_url': 'https://www.linkedin.com/jobs/view/1234567890',
+                'description': 'We are looking for an experienced Android engineer to join our team...',
+            },
+            {
+                'title': 'Data Scientist',
+                'company': 'AI Startup',
+                'location': 'Remote',
+                'site': 'indeed',
+                'job_type': 'fulltime',
+                'date_posted': '2026-04-02',
+                'min_amount': None,
+                'max_amount': None,
+                'currency': None,
+                'interval': None,
+                'is_remote': True,
+                'job_url': 'https://indeed.com/job/456',
+                'description': 'Join our AI team as a data scientist...',
+            },
+        ])
+
+    @patch('jobspy_mcp_server.server.scrape_jobs')
+    def test_json_format_returns_valid_json(self, mock_scrape, mock_context, sample_jobs_df):
+        """JSON output format returns parseable JSON array."""
+        mock_scrape.return_value = sample_jobs_df
+        result = asyncio.run(
+            scrape_jobs_tool(search_term="android", ctx=mock_context, output_format="json")
+        )
+        parsed = json.loads(result)
+        assert isinstance(parsed, list)
+        assert len(parsed) == 2
+
+    @patch('jobspy_mcp_server.server.scrape_jobs')
+    def test_json_format_contains_all_keys(self, mock_scrape, mock_context, sample_jobs_df):
+        """Each JSON object contains all 14 required keys."""
+        mock_scrape.return_value = sample_jobs_df
+        result = asyncio.run(
+            scrape_jobs_tool(search_term="android", ctx=mock_context, output_format="json")
+        )
+        for job in json.loads(result):
+            assert set(job.keys()) == self.JSON_KEYS
+
+    @patch('jobspy_mcp_server.server.scrape_jobs')
+    def test_json_format_id_is_uuid(self, mock_scrape, mock_context, sample_jobs_df):
+        """Each job id is a valid UUID v4 string."""
+        mock_scrape.return_value = sample_jobs_df
+        result = asyncio.run(
+            scrape_jobs_tool(search_term="android", ctx=mock_context, output_format="json")
+        )
+        for job in json.loads(result):
+            parsed_uuid = uuid.UUID(job["id"])
+            assert parsed_uuid.version == 4
+
+    @patch('jobspy_mcp_server.server.scrape_jobs')
+    def test_json_format_maps_scraped_fields(self, mock_scrape, mock_context, sample_jobs_df):
+        """Scraped fields are correctly mapped to JSON keys."""
+        mock_scrape.return_value = sample_jobs_df
+        result = asyncio.run(
+            scrape_jobs_tool(search_term="android", ctx=mock_context, output_format="json")
+        )
+        jobs = json.loads(result)
+        assert jobs[0]["company_name"] == "Acme Corp"
+        assert jobs[0]["role_title"] == "Senior Android Engineer"
+        assert jobs[0]["job_url"] == "https://www.linkedin.com/jobs/view/1234567890"
+        assert jobs[0]["source_platform"] == "linkedin"
+        assert "experienced Android engineer" in jobs[0]["description"]
+
+    @patch('jobspy_mcp_server.server.scrape_jobs')
+    def test_json_format_placeholder_fields(self, mock_scrape, mock_context, sample_jobs_df):
+        """Non-scraped placeholder fields have correct defaults."""
+        mock_scrape.return_value = sample_jobs_df
+        result = asyncio.run(
+            scrape_jobs_tool(search_term="android", ctx=mock_context, output_format="json")
+        )
+        job = json.loads(result)[0]
+        assert job["status"] == "Saved"
+        assert job["language"] == "English"
+        assert job["match_score"] is None
+        assert job["prep_notes"] is None
+        assert job["filter_reason"] is None
+        assert job["is_deleted"] is False
+
+    @patch('jobspy_mcp_server.server.scrape_jobs')
+    def test_json_format_timestamps_are_iso(self, mock_scrape, mock_context, sample_jobs_df):
+        """created_at and modified_at are valid ISO 8601 timestamps."""
+        mock_scrape.return_value = sample_jobs_df
+        result = asyncio.run(
+            scrape_jobs_tool(search_term="android", ctx=mock_context, output_format="json")
+        )
+        from datetime import datetime
+        job = json.loads(result)[0]
+        # Should parse without error
+        datetime.fromisoformat(job["created_at"])
+        datetime.fromisoformat(job["modified_at"])
+
+    @patch('jobspy_mcp_server.server.scrape_jobs')
+    def test_json_format_description_not_truncated(self, mock_scrape, mock_context):
+        """JSON format returns full description, not truncated to 300 chars."""
+        long_desc = "A" * 500
+        df = pd.DataFrame([{
+            'title': 'Test', 'company': 'Test Co', 'location': 'NYC',
+            'site': 'indeed', 'job_url': 'https://example.com',
+            'description': long_desc, 'is_remote': False,
+        }])
+        mock_scrape.return_value = df
+        result = asyncio.run(
+            scrape_jobs_tool(search_term="test", ctx=mock_context, output_format="json")
+        )
+        job = json.loads(result)[0]
+        assert len(job["description"]) == 500
+
+    @patch('jobspy_mcp_server.server.scrape_jobs')
+    def test_json_format_empty_results(self, mock_scrape, mock_context):
+        """Empty results with JSON format returns 'No jobs found' message."""
+        mock_scrape.return_value = pd.DataFrame()
+        result = asyncio.run(
+            scrape_jobs_tool(search_term="nope", ctx=mock_context, output_format="json")
+        )
+        assert "No jobs found" in result
+
+    def test_invalid_output_format_rejected(self, mock_context):
+        """Invalid output_format returns an error."""
+        result = asyncio.run(
+            scrape_jobs_tool(search_term="test", ctx=mock_context, output_format="xml")
+        )
+        assert "Invalid output_format" in result
+
+    @patch('jobspy_mcp_server.server.scrape_jobs')
+    def test_default_format_is_markdown(self, mock_scrape, mock_context, sample_jobs_df):
+        """Default output_format returns markdown, not JSON."""
+        mock_scrape.return_value = sample_jobs_df
+        result = asyncio.run(
+            scrape_jobs_tool(search_term="android", ctx=mock_context)
+        )
+        # Markdown output contains emoji header, not JSON
+        assert "Found 2 jobs" in result
+        assert result.strip()[0] != "["
 
 
 if __name__ == "__main__":

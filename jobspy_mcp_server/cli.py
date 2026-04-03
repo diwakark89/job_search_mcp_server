@@ -11,7 +11,10 @@ Usage:
 """
 
 import argparse
+import json
 import sys
+import uuid
+from datetime import datetime, timezone
 
 import pandas as pd
 
@@ -83,6 +86,12 @@ def main() -> None:
         action="store_true",
         help="Fetch full job descriptions from LinkedIn/Naukri (slower)",
     )
+    parser.add_argument(
+        "--output-format",
+        default="markdown",
+        choices=["markdown", "json"],
+        help="Output format: 'markdown' (default, human-readable) or 'json' (structured JSON array)",
+    )
 
     args = parser.parse_args()
 
@@ -125,6 +134,32 @@ def main() -> None:
 
     if jobs_df.empty:
         print("No jobs found matching your criteria. Try broadening your search.")
+        sys.exit(0)
+
+    # JSON output format
+    if args.output_format == "json":
+        now = datetime.now(timezone.utc).isoformat()
+        jobs_list = []
+        for _, job in jobs_df.iterrows():
+            description = str(job.get('description', '')) if pd.notna(job.get('description')) else None
+            job_url = str(job.get('job_url', '')) if pd.notna(job.get('job_url')) else None
+            jobs_list.append({
+                "id": str(uuid.uuid4()),
+                "company_name": job.get('company') if pd.notna(job.get('company')) else None,
+                "role_title": job.get('title') if pd.notna(job.get('title')) else None,
+                "description": description,
+                "job_url": job_url,
+                "status": "Saved",
+                "language": "English",
+                "match_score": None,
+                "prep_notes": None,
+                "source_platform": job.get('site') if pd.notna(job.get('site')) else None,
+                "filter_reason": None,
+                "created_at": now,
+                "modified_at": now,
+                "is_deleted": False,
+            })
+        print(json.dumps(jobs_list, indent=2, default=str))
         sys.exit(0)
 
     # Format output as markdown

@@ -7,7 +7,10 @@ Built with FastMCP for modern MCP protocol compliance.
 """
 
 import argparse
+import json
 import logging
+import uuid
+from datetime import datetime, timezone
 
 import pandas as pd
 
@@ -27,12 +30,14 @@ from jobspy_mcp_server.guardrails import (
     OFFSET_DEFAULT,
     OFFSET_MAX,
     OFFSET_MIN,
+    OUTPUT_FORMAT_DEFAULT,
     RESULTS_WANTED_DEFAULT,
     RESULTS_WANTED_MAX,
     RESULTS_WANTED_MIN,
     SITES_DEFAULT,
     SITES_MAX,
     SITES_MIN,
+    VALID_OUTPUT_FORMATS,
     VALID_SITES,
 )
 
@@ -59,7 +64,8 @@ async def scrape_jobs_tool(
     country_indeed: str = "usa",
     linkedin_fetch_description: bool = False,
     offset: int = OFFSET_DEFAULT,
-    verbose: int = 1
+    verbose: int = 1,
+    output_format: str = OUTPUT_FORMAT_DEFAULT
 ) -> str:
     """
     Search for jobs across multiple job boards including LinkedIn, Indeed, Glassdoor, 
@@ -80,6 +86,7 @@ async def scrape_jobs_tool(
         linkedin_fetch_description: Fetch full job descriptions from LinkedIn (slower)
         offset: Number of results to skip for pagination (0-1000)
         verbose: Logging verbosity (0=errors only, 1=warnings, 2=all logs)
+        output_format: Output format - 'markdown' (default, human-readable) or 'json' (structured JSON array)
     
     Returns:
         Formatted job search results with detailed job information
@@ -89,6 +96,10 @@ async def scrape_jobs_tool(
         
         # Send progress update
         await ctx.info(f"Searching for '{search_term}' jobs...")
+        
+        # Validate output format
+        if output_format not in VALID_OUTPUT_FORMATS:
+            return f"Error: Invalid output_format '{output_format}'. Valid formats: {VALID_OUTPUT_FORMATS}"
         
         # Validate site names
         invalid_sites = [site for site in site_name if site not in VALID_SITES]
@@ -151,7 +162,34 @@ async def scrape_jobs_tool(
             await ctx.warning("No jobs found matching the search criteria")
             return "No jobs found matching your criteria. Try adjusting your search parameters."
         
-        # Format results
+        # JSON output format
+        if output_format == "json":
+            now = datetime.now(timezone.utc).isoformat()
+            jobs_list = []
+            for _, job in jobs_df.iterrows():
+                description = str(job.get('description', '')) if pd.notna(job.get('description')) else None
+                job_url = str(job.get('job_url', '')) if pd.notna(job.get('job_url')) else None
+                jobs_list.append({
+                    "id": str(uuid.uuid4()),
+                    "company_name": job.get('company') if pd.notna(job.get('company')) else None,
+                    "role_title": job.get('title') if pd.notna(job.get('title')) else None,
+                    "description": description,
+                    "job_url": job_url,
+                    "status": "Saved",
+                    "language": "English",
+                    "match_score": None,
+                    "prep_notes": None,
+                    "source_platform": job.get('site') if pd.notna(job.get('site')) else None,
+                    "filter_reason": None,
+                    "created_at": now,
+                    "modified_at": now,
+                    "is_deleted": False,
+                })
+            await ctx.report_progress(progress=1.0, total=1.0, message="Job search completed!")
+            await ctx.info(f"Successfully found {len(jobs_df)} jobs")
+            return json.dumps(jobs_list, default=str)
+        
+        # Format results (markdown)
         results_summary = f"🎯 Found {len(jobs_df)} jobs for '{search_term}'"
         if location:
             results_summary += f" in {location}"

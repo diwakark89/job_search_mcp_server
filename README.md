@@ -11,6 +11,7 @@ The scraper implementation is vendored directly in this repository; no external 
 - **4 MCP tools** — `scrape_jobs_tool`, `get_supported_countries`, `get_supported_sites`, `get_job_search_tips`
 - **9 job boards** — LinkedIn, Indeed, Glassdoor, ZipRecruiter, Google Jobs, Bayt (Middle East), Naukri (India), Stepstone (Germany/DACH), Xing (Germany)
 - **Rich result output** — title, company, location, salary range, job type, remote flag, apply URL, description preview
+- **JSON output format** — structured JSON array with UUID ids, timestamps, and tracking fields for downstream processing
 - **Advanced filtering** — job type, remote-only, posting age, distance, easy apply, pagination offset
 - **Progress reporting** — real-time progress updates via MCP context
 - **Docker support** — single-image deployment
@@ -126,7 +127,69 @@ To test the server locally without configuring a client, use the [MCP Inspector]
 npx @modelcontextprotocol/inspector python -m jobspy_mcp_server
 ```
 
-Then open `http://localhost:6274` in your browser to browse tools, invoke them with custom arguments, and inspect raw protocol messages.
+Then open `http://localhost:6274` in your browser.
+
+#### Step-by-step: calling `scrape_jobs_tool` from the Inspector
+
+1. **Start the Inspector** — run the command above. The terminal shows `MCP Inspector is up and running at http://localhost:6274`.
+2. **Open the UI** — go to `http://localhost:6274` in your browser.
+3. **Connect** — Click the **Connect** button in the top bar. The status indicator turns green when the server is connected.
+4. **Browse tools** — Click the **Tools** tab in the left sidebar. You will see `scrape_jobs_tool`, `get_supported_countries`, `get_supported_sites`, and `get_job_search_tips`.
+5. **Select `scrape_jobs_tool`** — click it. The right panel shows an input form with all parameters.
+6. **Fill in parameters** — enter values in the form fields:
+   - `search_term` (required): e.g. `software engineer`
+   - `location`: e.g. `New York, NY`
+   - `site_name`: e.g. `["indeed"]`
+   - `results_wanted`: e.g. `5`
+   - `output_format`: `markdown` (default) or `json`
+   - Leave other fields at their defaults or adjust as needed.
+7. **Run the tool** — click the **Run Tool** button.
+8. **View results** — the response appears in the panel below. Markdown output shows a human-readable listing; JSON output returns a structured array.
+
+#### Example: JSON output in the Inspector
+
+Set these parameters in the Inspector form:
+
+| Field | Value |
+|---|---|
+| `search_term` | `android engineer` |
+| `location` | `San Francisco, CA` |
+| `site_name` | `["linkedin"]` |
+| `results_wanted` | `3` |
+| `output_format` | `json` |
+| `linkedin_fetch_description` | `true` |
+
+> **Important:** LinkedIn listings do not include job descriptions by default. Set `linkedin_fetch_description` to `true` to fetch the full description for each job. This makes one extra HTTP request per job, so it is slower. If you leave it `false` (the default), the `description` field will be `null` for LinkedIn results. This does not affect other sites like Indeed or Glassdoor, which include descriptions automatically.
+
+The response will be a JSON array like:
+
+```json
+[
+  {
+    "id": "550e8400-e29b-41d4-a716-446655440000",
+    "company_name": "Acme Corp",
+    "role_title": "Senior Android Engineer",
+    "description": "We are looking for an experienced Android engineer to join our team…",
+    "job_url": "https://www.linkedin.com/jobs/view/1234567890",
+    "status": "Saved",
+    "language": "English",
+    "match_score": null,
+    "prep_notes": null,
+    "source_platform": "linkedin",
+    "filter_reason": null,
+    "created_at": "2026-04-03T09:00:00.000000+00:00",
+    "modified_at": "2026-04-03T09:00:00.000000+00:00",
+    "is_deleted": false
+  }
+]
+```
+
+#### Troubleshooting the Inspector
+
+- **"Connect" button stays grey** — make sure the server process started without errors in your terminal. Check that `python -m jobspy_mcp_server` runs cleanly on its own.
+- **Tool returns empty results** — try `indeed` as the site (most reliable), use a broad `search_term`, and reduce `results_wanted` to `3`.
+- **`site_name` format** — in the Inspector form, enter it as a JSON array: `["indeed"]` or `["indeed", "linkedin"]`. Do not use plain comma-separated strings.
+- **Port conflict** — if port 6274 is in use, the Inspector will print the alternate URL in the terminal.
 
 ---
 
@@ -190,8 +253,11 @@ OpenClaw does not have native MCP client support, so the integration uses two br
 # Install the package (once)
 pip install -e /path/to/jobspy-mcp-server
 
-# Test the CLI
+# Test the CLI (markdown output, default)
 jobspy-search "python developer" --location "New York" --sites linkedin --results 5
+
+# Test the CLI (JSON output)
+jobspy-search "python developer" --location "New York" --sites linkedin --results 5 --output-format json
 ```
 
 **Quick start — HTTP (web_fetch):**
@@ -301,6 +367,19 @@ The client automatically translates these into `scrape_jobs_tool` calls.
 }
 ```
 
+**JSON output format (structured data):**
+```json
+{
+  "search_term": "android engineer",
+  "location": "San Francisco, CA",
+  "site_name": ["linkedin"],
+  "results_wanted": 5,
+  "output_format": "json"
+}
+```
+
+Returns a JSON array instead of markdown. Each object contains: `id` (UUID), `company_name`, `role_title`, `description` (full text), `job_url`, `status`, `language`, `match_score`, `prep_notes`, `source_platform`, `filter_reason`, `created_at`, `modified_at`, `is_deleted`.
+
 ---
 
 ## MCP Tools Reference
@@ -324,6 +403,7 @@ Search for jobs across multiple job boards.
 | `linkedin_fetch_description` | bool | `false` | Enables per-job detail fetch on LinkedIn and Naukri (slower). |
 | `offset` | int | `0` | Pagination offset. Behavior varies by provider and is also applied in the final combined DataFrame. |
 | `verbose` | int | `1` | Logging level: `0` errors, `1` warnings, `2` info. |
+| `output_format` | string | `"markdown"` | Output format: `"markdown"` (human-readable) or `"json"` (structured JSON array with UUID ids, timestamps, and tracking fields). |
 
 Parameter notes:
 

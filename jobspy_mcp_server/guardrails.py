@@ -41,3 +41,7 @@ VALID_SITES: list[str] = [
     "stepstone",
     "xing",
 ]
+
+# ── output_format ───────────────────────────────────────────────
+VALID_OUTPUT_FORMATS: list[str] = ["markdown", "json"]
+OUTPUT_FORMAT_DEFAULT: str = "markdown"
