@@ -10,8 +10,8 @@ The scraper implementation is vendored directly in this repository; no external 
 
 - **4 MCP tools** — `scrape_jobs_tool`, `get_supported_countries`, `get_supported_sites`, `get_job_search_tips`
 - **9 job boards** — LinkedIn, Indeed, Glassdoor, ZipRecruiter, Google Jobs, Bayt (Middle East), Naukri (India), Stepstone (Germany/DACH), Xing (Germany)
-- **Rich result output** — title, company, location, salary range, job type, remote flag, apply URL, description preview
-- **JSON output format** — structured JSON array with UUID ids, timestamps, and tracking fields for downstream processing
+- **Normalized dedup-safe output** — `id`, `external_id`, `company_name`, `role_title`, `description`, `job_url`, `location`, `language`, `source_platform`, `scraped_at`, `content_hash`
+- **Schema-stable JSON output** — typed envelope with `ok`, `jobs`, and `error` for consistent client parsing
 - **Advanced filtering** — job type, remote-only, posting age, distance, easy apply, pagination offset
 - **Progress reporting** — real-time progress updates via MCP context
 - **Docker support** — single-image deployment
@@ -42,6 +42,8 @@ jobspy-mcp-server/
 ├── jobspy_mcp_server/
 │   ├── __init__.py            # Package exports
 │   ├── __main__.py            # python -m entrypoint
+│   ├── cli.py                 # JSON-only standalone CLI entrypoint
+│   ├── json_output.py         # Shared normalized job serialization
 │   ├── server.py              # MCP tool definitions (scrape_jobs_tool, etc.)
 │   └── jobspy_scrapers/       # Vendored scraper implementation
 │       ├── __init__.py        # scrape_jobs() public API
@@ -141,10 +143,9 @@ Then open `http://localhost:6274` in your browser.
    - `location`: e.g. `New York, NY`
    - `site_name`: e.g. `["indeed"]`
    - `results_wanted`: e.g. `5`
-   - `output_format`: `markdown` (default) or `json`
    - Leave other fields at their defaults or adjust as needed.
 7. **Run the tool** — click the **Run Tool** button.
-8. **View results** — the response appears in the panel below. Markdown output shows a human-readable listing; JSON output returns a structured array.
+8. **View results** — the response appears in the panel below as a JSON envelope with `ok`, `jobs`, and `error`.
 
 #### Example: JSON output in the Inspector
 
@@ -156,32 +157,32 @@ Set these parameters in the Inspector form:
 | `location` | `San Francisco, CA` |
 | `site_name` | `["linkedin"]` |
 | `results_wanted` | `3` |
-| `output_format` | `json` |
 | `linkedin_fetch_description` | `true` |
 
 > **Important:** LinkedIn listings do not include job descriptions by default. Set `linkedin_fetch_description` to `true` to fetch the full description for each job. This makes one extra HTTP request per job, so it is slower. If you leave it `false` (the default), the `description` field will be `null` for LinkedIn results. This does not affect other sites like Indeed or Glassdoor, which include descriptions automatically.
 
-The response will be a JSON array like:
+The response will be a JSON envelope like:
 
 ```json
-[
-  {
-    "id": "550e8400-e29b-41d4-a716-446655440000",
-    "company_name": "Acme Corp",
-    "role_title": "Senior Android Engineer",
-    "description": "We are looking for an experienced Android engineer to join our team…",
-    "job_url": "https://www.linkedin.com/jobs/view/1234567890",
-    "status": "Saved",
-    "language": "English",
-    "match_score": null,
-    "prep_notes": null,
-    "source_platform": "linkedin",
-    "filter_reason": null,
-    "created_at": "2026-04-03T09:00:00.000000+00:00",
-    "modified_at": "2026-04-03T09:00:00.000000+00:00",
-    "is_deleted": false
-  }
-]
+{
+  "ok": true,
+  "jobs": [
+    {
+      "id": "550e8400-e29b-41d4-a716-446655440000",
+      "external_id": "linkedin_1234567890",
+      "company_name": "Acme Corp",
+      "role_title": "Senior Android Engineer",
+      "description": "We are looking for an experienced Android engineer to join our team…",
+      "job_url": "https://www.linkedin.com/jobs/view/1234567890",
+      "location": "San Francisco, CA",
+      "language": "English",
+      "source_platform": "linkedin",
+      "scraped_at": "2026-04-03T09:00:00.000000+00:00",
+      "content_hash": "3af6df4f2570a7e2d23c76fc6e43d65ff15ec1881a627f2f6fb652f9d4a686f5"
+    }
+  ],
+  "error": null
+}
 ```
 
 #### Troubleshooting the Inspector
@@ -253,11 +254,8 @@ OpenClaw does not have native MCP client support, so the integration uses two br
 # Install the package (once)
 pip install -e /path/to/jobspy-mcp-server
 
-# Test the CLI (markdown output, default)
-jobspy-search "python developer" --location "New York" --sites linkedin --results 5
-
 # Test the CLI (JSON output)
-jobspy-search "python developer" --location "New York" --sites linkedin --results 5 --output-format json
+jobspy-search "python developer" --location "New York" --sites linkedin --results 5
 ```
 
 **Quick start — HTTP (web_fetch):**
@@ -306,7 +304,7 @@ Look for full-time software engineer jobs in London using LinkedIn and Glassdoor
 ```
 
 ```
-Find senior Java developer contract jobs on LinkedIn and Indeed, return 25 results
+Find senior Java developer contract jobs on LinkedIn and Indeed, return 15 results
 ```
 
 The client automatically translates these into `scrape_jobs_tool` calls.
@@ -319,7 +317,7 @@ The client automatically translates these into `scrape_jobs_tool` calls.
   "search_term": "software engineer",
   "location": "San Francisco, CA",
   "site_name": ["linkedin"],
-  "results_wanted": 20,
+  "results_wanted": 10,
   "linkedin_fetch_description": true
 }
 ```
@@ -330,7 +328,7 @@ The client automatically translates these into `scrape_jobs_tool` calls.
   "search_term": "data scientist",
   "location": "New York, NY",
   "site_name": ["linkedin", "indeed"],
-  "results_wanted": 30,
+  "results_wanted": 15,
   "hours_old": 72
 }
 ```
@@ -340,9 +338,9 @@ The client automatically translates these into `scrape_jobs_tool` calls.
 {
   "search_term": "frontend developer",
   "is_remote": true,
-  "site_name": ["linkedin", "indeed", "glassdoor", "zip_recruiter"],
+  "site_name": ["linkedin", "indeed", "glassdoor"],
   "job_type": "fulltime",
-  "results_wanted": 25
+  "results_wanted": 15
 }
 ```
 
@@ -352,7 +350,7 @@ The client automatically translates these into `scrape_jobs_tool` calls.
   "search_term": "machine learning engineer",
   "location": "Bangalore",
   "site_name": ["naukri", "linkedin"],
-  "results_wanted": 20
+  "results_wanted": 15
 }
 ```
 
@@ -367,18 +365,22 @@ The client automatically translates these into `scrape_jobs_tool` calls.
 }
 ```
 
-**JSON output format (structured data):**
+**Structured JSON output (default):**
 ```json
 {
   "search_term": "android engineer",
   "location": "San Francisco, CA",
   "site_name": ["linkedin"],
-  "results_wanted": 5,
-  "output_format": "json"
+  "results_wanted": 5
 }
 ```
 
-Returns a JSON array instead of markdown. Each object contains: `id` (UUID), `company_name`, `role_title`, `description` (full text), `job_url`, `status`, `language`, `match_score`, `prep_notes`, `source_platform`, `filter_reason`, `created_at`, `modified_at`, `is_deleted`.
+Returns a JSON envelope with stable top-level keys: `ok`, `jobs`, and `error`.
+- Success: `ok=true`, `jobs=[...]`, `error=null`
+- Empty results: `ok=true`, `jobs=[]`, `error=null`
+- Validation/runtime failure: `ok=false`, `jobs=[]`, `error={"code":"...","message":"..."}`
+
+Each job object contains only: `id` (UUID), `external_id` (extracted from the URL when available), `company_name`, `role_title`, `description`, `job_url`, `location`, `language`, `source_platform`, `scraped_at`, and `content_hash` where `content_hash = SHA256(title + company + location)` after normalization.
 
 ---
 
@@ -392,22 +394,22 @@ Search for jobs across multiple job boards.
 |---|---|---|---|
 | `search_term` | string | **required** | Main search keyword(s), for example `"python developer"`. |
 | `location` | string | `null` | Location filter (city/state/country/region). |
-| `site_name` | list[string] | `["indeed","linkedin","zip_recruiter","google"]` | Supported values: `linkedin`, `indeed`, `glassdoor`, `zip_recruiter`, `google`, `bayt`, `naukri`, `stepstone`, `xing`. |
-| `results_wanted` | int | `15` | Desired result count. Some providers cap internally (see provider table below). |
+| `site_name` | list[string] | `["linkedin"]` | Supported values: `linkedin`, `indeed`, `glassdoor`, `zip_recruiter`, `google`, `bayt`, `naukri`, `stepstone`, `xing`. Minimum 1 and maximum 3 sites per request. |
+| `results_wanted` | int | `10` | Desired result count. Guardrailed to 1-15. Some providers cap internally (see provider table below). |
 | `job_type` | string | `null` | Supported values come from the internal `JobType` enum: `fulltime`, `parttime`, `internship`, `contract`, `temporary`, `other` and more aliases. |
 | `is_remote` | bool | `false` | Enables remote-only filtering where supported. |
-| `hours_old` | int | `null` | Filters by posting age where supported. |
+| `hours_old` | int | `24` | Filters by posting age where supported. Guardrailed to 1-72. |
 | `distance` | int | `50` | Radius in miles where provider supports location-radius queries. |
 | `easy_apply` | bool | `false` | Easy-apply filter where supported. |
 | `country_indeed` | string | `"usa"` | Country enum selector. Primarily used by Indeed and Glassdoor. |
 | `linkedin_fetch_description` | bool | `false` | Enables per-job detail fetch on LinkedIn and Naukri (slower). |
 | `offset` | int | `0` | Pagination offset. Behavior varies by provider and is also applied in the final combined DataFrame. |
 | `verbose` | int | `1` | Logging level: `0` errors, `1` warnings, `2` info. |
-| `output_format` | string | `"markdown"` | Output format: `"markdown"` (human-readable) or `"json"` (structured JSON array with UUID ids, timestamps, and tracking fields). |
 
 Parameter notes:
 
 - `site_name` is validated against a fixed allow-list in the server. Any invalid value returns an error.
+- `site_name` supports up to 3 values per request.
 - `country_indeed` accepts aliases like `usa`, `us`, `united states`. Use `get_supported_countries` for the complete list.
 - `linkedin_fetch_description=true` increases runtime because it triggers additional page/API fetches.
 
@@ -529,9 +531,9 @@ SCRAPER_MAPPING = {
 
 ### 4. Expose provider in MCP layer
 
-Update `jobspy_mcp_server/server.py`:
+Update the validation allow-list in `jobspy_mcp_server/guardrails.py`:
 
-- Add your provider to `valid_sites` in `scrape_jobs_tool` validation.
+- Add your provider to `VALID_SITES`.
 - Add description in `get_supported_sites` output.
 - Optionally add a direct usage example in README (recommended).
 
@@ -567,7 +569,7 @@ Add or extend tests in `test/`:
 ### 9. Common integration mistakes
 
 - Added enum but forgot `SCRAPER_MAPPING` import/entry.
-- Added scraper mapping but forgot server `valid_sites` allow-list.
+- Added scraper mapping but forgot `guardrails.py` `VALID_SITES` allow-list.
 - Returned raw structures instead of `JobResponse`/`JobPost` schema.
 - Ignored offset/results slicing and produced unbounded result sets.
 - Added provider but forgot README supported-site documentation.

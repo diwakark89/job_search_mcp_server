@@ -19,47 +19,34 @@ This file contains example MCP tool calls and their expected outputs.
 
 ### Response
 ```json
-{
-  "jobs": [
-    {
-      "title": "Software Engineer",
-      "company": "TechCorp Inc.",
-      "company_url": "https://techcorp.com",
-      "job_url": "https://indeed.com/viewjob?jk=abc123",
-      "location": {
-        "city": "San Francisco",
-        "state": "CA",
-        "country": "USA"
-      },
-      "is_remote": false,
-      "description": "We are looking for a talented Software Engineer to join our team...",
-      "job_type": "fulltime",
-      "salary": {
-        "min_amount": 120000,
-        "max_amount": 180000,
-        "interval": "yearly",
-        "currency": "USD"
-      },
-      "date_posted": "2024-01-28"
-    },
-    {
-      "title": "Senior Software Engineer",
-      "company": "StartupXYZ",
-      "job_url": "https://linkedin.com/jobs/view/123456789",
-      "location": {
-        "city": "San Francisco",
-        "state": "CA",
-        "country": "USA"
-      },
-      "is_remote": true,
-      "description": "Join our growing team as a Senior Software Engineer...",
-      "job_type": "fulltime",
-      "job_level": "Senior",
-      "date_posted": "2024-01-27"
-    }
-  ],
-  "total_found": 10
-}
+[
+  {
+    "id": "550e8400-e29b-41d4-a716-446655440000",
+    "external_id": "indeed_abc123",
+    "company_name": "TechCorp Inc.",
+    "role_title": "Software Engineer",
+    "description": "We are looking for a talented Software Engineer to join our team...",
+    "job_url": "https://indeed.com/viewjob?jk=abc123",
+    "location": "San Francisco, CA",
+    "language": "English",
+    "source_platform": "indeed",
+    "scraped_at": "2026-04-05T12:00:00+00:00",
+    "content_hash": "0cb62f2d07c0ecb8c80b25949b73e5a7bde9f43af8c9459ff18ea48b868cd1f0"
+  },
+  {
+    "id": "550e8400-e29b-41d4-a716-446655440001",
+    "external_id": "linkedin_123456789",
+    "company_name": "StartupXYZ",
+    "role_title": "Senior Software Engineer",
+    "description": "Join our growing team as a Senior Software Engineer...",
+    "job_url": "https://linkedin.com/jobs/view/123456789",
+    "location": "San Francisco, CA",
+    "language": "English",
+    "source_platform": "linkedin",
+    "scraped_at": "2026-04-05T12:00:00+00:00",
+    "content_hash": "06eebea261d4e78be0db4eb32973fd11be8b1632634e7bbf1ad1a6ef6cc8396b"
+  }
+]
 ```
 
 ---

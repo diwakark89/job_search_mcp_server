@@ -62,7 +62,7 @@ This is the **recommended** approach. OpenClaw's agent calls the `jobspy-search`
 jobspy-search "software engineer" --location "New York" --sites linkedin --results 3
 ```
 
-You should see markdown-formatted job listings printed to stdout.
+You should see a JSON envelope printed to stdout with `ok`, `jobs`, and `error` fields.
 
 ### Step 2 — Install the OpenClaw Skill
 

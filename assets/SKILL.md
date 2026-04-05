@@ -150,57 +150,31 @@ Returns tips and best practices for effective job searching. No parameters requi
 
 ## Job Post Response Schema
 
-When jobs are returned, each job post contains the following fields:
+`scrape_jobs_tool` returns a JSON envelope with this shape:
 
 ```typescript
-interface JobPost {
-  // Core fields (all platforms)
-  title: string; // Job title
-  company: string; // Company name
-  company_url?: string; // Company website URL
-  job_url: string; // Direct link to job posting
-  location: {
-    country?: string;
-    city?: string;
-    state?: string;
-  };
-  is_remote: boolean; // Whether job is remote
-  description?: string; // Job description (markdown format)
-  job_type?: "fulltime" | "parttime" | "internship" | "contract";
+interface SearchResponseEnvelope {
+  ok: boolean;
+  jobs: NormalizedJob[];
+  error: { code: string; message: string } | null;
+}
+```
 
-  // Salary information
-  salary?: {
-    interval?: "yearly" | "monthly" | "weekly" | "daily" | "hourly";
-    min_amount?: number;
-    max_amount?: number;
-    currency?: string;
-    salary_source?: "direct_data" | "description"; // Parsed from posting
-  };
+When `ok=true`, each job in `jobs` contains the following fields:
 
-  date_posted?: string; // ISO date string
-  emails?: string[]; // Contact emails if available
-
-  // LinkedIn specific
-  job_level?: string; // Seniority level
-
-  // LinkedIn & Indeed specific
-  company_industry?: string;
-
-  // Indeed specific
-  company_country?: string;
-  company_addresses?: string[];
-  company_employees_label?: string;
-  company_revenue_label?: string;
-  company_description?: string;
-  company_logo?: string;
-
-  // Naukri specific
-  skills?: string[];
-  experience_range?: string;
-  company_rating?: number;
-  company_reviews_count?: number;
-  vacancy_count?: number;
-  work_from_home_type?: string;
+```typescript
+interface NormalizedJob {
+  id: string; // UUID generated per serialization
+  external_id: string | null; // Extracted from the job URL when possible, e.g. linkedin_1234567890
+  company_name: string | null;
+  role_title: string | null;
+  description: string | null;
+  job_url: string | null;
+  location: string | null;
+  language: string; // Currently defaults to English
+  source_platform: string | null;
+  scraped_at: string; // ISO 8601 UTC timestamp
+  content_hash: string; // SHA256(title + company + location) after normalization
 }
 ```
 
@@ -231,25 +205,21 @@ interface JobPost {
 **Expected Output:**
 
 ```json
-{
-  "jobs": [
-    {
-      "title": "Software Engineer",
-      "company": "TechCorp Inc.",
-      "location": { "city": "San Francisco", "state": "CA" },
-      "job_url": "https://indeed.com/viewjob?jk=abc123",
-      "salary": {
-        "min_amount": 120000,
-        "max_amount": 180000,
-        "interval": "yearly"
-      },
-      "job_type": "fulltime",
-      "is_remote": false
-    }
-    // ... more jobs
-  ],
-  "total_found": 10
-}
+[
+  {
+    "id": "550e8400-e29b-41d4-a716-446655440000",
+    "external_id": "indeed_abc123",
+    "company_name": "TechCorp Inc.",
+    "role_title": "Software Engineer",
+    "description": "We are looking for a talented Software Engineer to join our team...",
+    "job_url": "https://indeed.com/viewjob?jk=abc123",
+    "location": "San Francisco, CA",
+    "language": "English",
+    "source_platform": "indeed",
+    "scraped_at": "2026-04-05T12:00:00+00:00",
+    "content_hash": "0cb62f2d07c0ecb8c80b25949b73e5a7bde9f43af8c9459ff18ea48b868cd1f0"
+  }
+]
 ```
 
 ---

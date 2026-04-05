@@ -42,6 +42,7 @@ VALID_SITES: list[str] = [
     "xing",
 ]
 
-# ── output_format ───────────────────────────────────────────────
+# Kept for backward compatibility with older tests and integrations.
 VALID_OUTPUT_FORMATS: list[str] = ["markdown", "json"]
 OUTPUT_FORMAT_DEFAULT: str = "markdown"
+

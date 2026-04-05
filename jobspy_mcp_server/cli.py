@@ -13,17 +13,35 @@ Usage:
 import argparse
 import json
 import sys
-import uuid
-from datetime import datetime, timezone
 
-import pandas as pd
-
+from jobspy_mcp_server.json_output import build_jobs_json_payload
 from jobspy_mcp_server.jobspy_scrapers import scrape_jobs
+from jobspy_mcp_server.preferences import derive_runtime_defaults, load_search_preferences
 
 VALID_SITES = [
     "linkedin", "indeed", "glassdoor", "zip_recruiter",
     "google", "bayt", "naukri", "stepstone", "xing",
 ]
+
+
+def _print_json(payload: object, exit_code: int) -> None:
+    print(json.dumps(payload, indent=2, default=str))
+    sys.exit(exit_code)
+
+
+def _print_success_envelope(jobs: list[dict], exit_code: int = 0) -> None:
+    _print_json({"ok": True, "jobs": jobs, "error": None}, exit_code)
+
+
+def _print_error_envelope(code: str, message: str, exit_code: int = 1) -> None:
+    _print_json(
+        {
+            "ok": False,
+            "jobs": [],
+            "error": {"code": code, "message": message},
+        },
+        exit_code,
+    )
 
 
 def main() -> None:
@@ -34,6 +52,8 @@ def main() -> None:
     )
     parser.add_argument(
         "search_term",
+        nargs="?",
+        default=None,
         help="Job search keywords (e.g. 'software engineer', 'data scientist')",
     )
     parser.add_argument(
@@ -62,7 +82,25 @@ def main() -> None:
     parser.add_argument(
         "--remote",
         action="store_true",
+        default=None,
         help="Filter for remote jobs only",
+    )
+    parser.add_argument(
+        "--preferences-file",
+        default=None,
+        help="Path to resume preferences YAML (default: resume.yaml or assets/resume.yaml)",
+    )
+    parser.add_argument(
+        "--min-salary-eur",
+        type=int,
+        default=None,
+        help="Optional minimum salary filter in EUR (0 disables, default from preferences)",
+    )
+    parser.add_argument(
+        "--seniority",
+        default=None,
+        choices=["Junior", "Mid", "Senior", "Lead"],
+        help="Optional seniority keyword filter",
     )
     parser.add_argument(
         "--hours-old",
@@ -78,35 +116,39 @@ def main() -> None:
     )
     parser.add_argument(
         "--country",
-        default="usa",
-        help="Country for Indeed/Glassdoor (default: usa)",
+        default=None,
+        help="Country for Indeed/Glassdoor (default from preferences; fallback: usa)",
     )
     parser.add_argument(
         "--fetch-descriptions",
         action="store_true",
         help="Fetch full job descriptions from LinkedIn/Naukri (slower)",
     )
-    parser.add_argument(
-        "--output-format",
-        default="markdown",
-        choices=["markdown", "json"],
-        help="Output format: 'markdown' (default, human-readable) or 'json' (structured JSON array)",
-    )
-
     args = parser.parse_args()
+
+    preferences = load_search_preferences(args.preferences_file)
+    runtime_defaults = derive_runtime_defaults(preferences)
+
+    effective_search_term = args.search_term or runtime_defaults.default_search_term
+    if not effective_search_term:
+        _print_error_envelope(
+            "validation_error",
+            "search_term is required when no preferred roles are configured.",
+        )
+
+    effective_location = args.location if args.location is not None else runtime_defaults.default_location
+    effective_country = args.country or runtime_defaults.default_country_indeed
+    effective_remote = args.remote if args.remote is not None else runtime_defaults.prefer_remote
 
     # Parse and validate sites
     site_list = [s.strip() for s in args.sites.split(",") if s.strip()]
     invalid = [s for s in site_list if s not in VALID_SITES]
     if invalid:
-        print(f"Error: Invalid sites: {invalid}. Valid: {VALID_SITES}", file=sys.stderr)
-        sys.exit(1)
+        _print_error_envelope("validation_error", f"Invalid sites: {invalid}. Valid: {VALID_SITES}")
     if not site_list:
-        print("Error: At least 1 site must be specified.", file=sys.stderr)
-        sys.exit(1)
+        _print_error_envelope("validation_error", "At least 1 site must be specified.")
     if len(site_list) > 3:
-        print(f"Error: Maximum 3 sites per request, got {len(site_list)}.", file=sys.stderr)
-        sys.exit(1)
+        _print_error_envelope("validation_error", f"Maximum 3 sites per request, got {len(site_list)}.")
 
     # Clamp numeric parameters to safe ranges
     results_wanted = min(max(args.results, 1), 15)
@@ -116,89 +158,26 @@ def main() -> None:
     try:
         jobs_df = scrape_jobs(
             site_name=site_list,
-            search_term=args.search_term,
-            location=args.location,
+            search_term=effective_search_term,
+            location=effective_location,
             results_wanted=results_wanted,
             job_type=args.job_type,
-            is_remote=args.remote,
+            is_remote=effective_remote,
             hours_old=hours_old,
             distance=distance,
-            country_indeed=args.country,
+            country_indeed=effective_country,
             linkedin_fetch_description=args.fetch_descriptions,
             verbose=0,
             description_format="markdown",
         )
     except Exception as e:
-        print(f"Error: Job search failed: {e}", file=sys.stderr)
-        sys.exit(1)
+        _print_error_envelope("runtime_error", f"Job search failed: {e}")
 
     if jobs_df.empty:
-        print("No jobs found matching your criteria. Try broadening your search.")
-        sys.exit(0)
+        _print_success_envelope([], 0)
 
-    # JSON output format
-    if args.output_format == "json":
-        now = datetime.now(timezone.utc).isoformat()
-        jobs_list = []
-        for _, job in jobs_df.iterrows():
-            description = str(job.get('description', '')) if pd.notna(job.get('description')) else None
-            job_url = str(job.get('job_url', '')) if pd.notna(job.get('job_url')) else None
-            jobs_list.append({
-                "id": str(uuid.uuid4()),
-                "company_name": job.get('company') if pd.notna(job.get('company')) else None,
-                "role_title": job.get('title') if pd.notna(job.get('title')) else None,
-                "description": description,
-                "job_url": job_url,
-                "status": "Saved",
-                "language": "English",
-                "match_score": None,
-                "prep_notes": None,
-                "source_platform": job.get('site') if pd.notna(job.get('site')) else None,
-                "filter_reason": None,
-                "created_at": now,
-                "modified_at": now,
-                "is_deleted": False,
-            })
-        print(json.dumps(jobs_list, indent=2, default=str))
-        sys.exit(0)
-
-    # Format output as markdown
-    print(f"## Found {len(jobs_df)} jobs for '{args.search_term}'")
-    if args.location:
-        print(f"**Location:** {args.location}")
-    print(f"**Sites:** {', '.join(site_list)}\n")
-
-    for i, (_, job) in enumerate(jobs_df.iterrows(), 1):
-        lines = [f"### {i}. {job.get('title', 'N/A')}"]
-        lines.append(f"**Company:** {job.get('company', 'N/A')}")
-        lines.append(f"**Location:** {job.get('location', 'N/A')}")
-        lines.append(f"**Source:** {str(job.get('site', 'N/A')).title()}")
-
-        if pd.notna(job.get("job_type")):
-            lines.append(f"**Type:** {job.get('job_type')}")
-        if pd.notna(job.get("date_posted")):
-            lines.append(f"**Posted:** {job.get('date_posted')}")
-        if pd.notna(job.get("min_amount")) and pd.notna(job.get("max_amount")):
-            currency = job.get("currency", "USD")
-            interval = job.get("interval", "yearly")
-            lines.append(
-                f"**Salary:** ${job.get('min_amount'):,.0f} - "
-                f"${job.get('max_amount'):,.0f} {currency} ({interval})"
-            )
-        if job.get("is_remote"):
-            lines.append("**Remote:** Yes")
-        if pd.notna(job.get("job_url")):
-            lines.append(f"**Apply:** {job.get('job_url')}")
-        if pd.notna(job.get("description")):
-            desc = str(job.get("description"))
-            if len(desc) > 300:
-                desc = desc[:300] + "..."
-            lines.append(f"**Description:** {desc}")
-        if pd.notna(job.get("skills")):
-            lines.append(f"**Skills:** {job.get('skills')}")
-
-        print("\n".join(lines))
-        print()
+    jobs_list = build_jobs_json_payload(jobs_df)
+    _print_success_envelope(jobs_list, 0)
 
 
 if __name__ == "__main__":
