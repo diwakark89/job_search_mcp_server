@@ -2,7 +2,7 @@
 
 This file contains example MCP tool calls and their expected outputs.
 
-## Basic Search
+## Basic Search with Cities
 
 ### Request
 ```json
@@ -10,7 +10,8 @@ This file contains example MCP tool calls and their expected outputs.
   "tool": "scrape_jobs_tool",
   "params": {
     "search_term": "software engineer",
-    "location": "San Francisco, CA",
+    "cities": ["Munich", "Berlin", "Frankfurt"],
+    "country_indeed": "germany",
     "results_wanted": 10,
     "site_name": ["indeed", "linkedin"]
   }
@@ -27,7 +28,7 @@ This file contains example MCP tool calls and their expected outputs.
     "role_title": "Software Engineer",
     "description": "We are looking for a talented Software Engineer to join our team...",
     "job_url": "https://indeed.com/viewjob?jk=abc123",
-    "location": "San Francisco, CA",
+    "location": "Munich, Germany",
     "language": "English",
     "source_platform": "indeed",
     "scraped_at": "2026-04-05T12:00:00+00:00",
@@ -40,7 +41,7 @@ This file contains example MCP tool calls and their expected outputs.
     "role_title": "Senior Software Engineer",
     "description": "Join our growing team as a Senior Software Engineer...",
     "job_url": "https://linkedin.com/jobs/view/123456789",
-    "location": "San Francisco, CA",
+    "location": "Berlin, Germany",
     "language": "English",
     "source_platform": "linkedin",
     "scraped_at": "2026-04-05T12:00:00+00:00",
@@ -51,7 +52,7 @@ This file contains example MCP tool calls and their expected outputs.
 
 ---
 
-## Remote Jobs Search
+## Remote Jobs Search (No City Filter)
 
 ### Request
 ```json
@@ -59,7 +60,6 @@ This file contains example MCP tool calls and their expected outputs.
   "tool": "scrape_jobs_tool",
   "params": {
     "search_term": "Python developer",
-    "location": "Remote",
     "is_remote": true,
     "site_name": ["indeed", "zip_recruiter"],
     "results_wanted": 20
@@ -69,7 +69,7 @@ This file contains example MCP tool calls and their expected outputs.
 
 ---
 
-## Recent Data Science Jobs
+## Recent Data Science Jobs in Multiple US Cities
 
 ### Request
 ```json
@@ -77,7 +77,8 @@ This file contains example MCP tool calls and their expected outputs.
   "tool": "scrape_jobs_tool",
   "params": {
     "search_term": "data scientist",
-    "location": "Boston, MA",
+    "cities": ["Boston", "New York", "San Francisco"],
+    "country_indeed": "usa",
     "hours_old": 48,
     "site_name": ["linkedin", "glassdoor", "indeed"],
     "linkedin_fetch_description": true
@@ -95,7 +96,8 @@ This file contains example MCP tool calls and their expected outputs.
   "tool": "scrape_jobs_tool",
   "params": {
     "search_term": "junior developer",
-    "location": "New York, NY",
+    "cities": ["New York"],
+    "country_indeed": "usa",
     "job_type": "fulltime",
     "easy_apply": true,
     "site_name": ["indeed", "zip_recruiter"],

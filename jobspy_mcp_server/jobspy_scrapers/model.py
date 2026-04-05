@@ -306,9 +306,14 @@ class ScraperInput(BaseModel):
     search_term: str | None = None
     google_search_term: str | None = None
 
-    location: str | None = None
+    # Location filtering - cities list or single location for backward compatibility
+    cities: list[str] | None = None  # Preferred: list of cities to search (e.g., ["Munich", "Berlin"])
+    location: str | None = None  # Deprecated: will be removed; use cities instead
     country: Country | None = Country.USA
+    
+    # Deprecated: distance-based radius search is no longer supported; use cities instead
     distance: int | None = None
+    
     is_remote: bool = False
     job_type: JobType | None = None
     easy_apply: bool | None = None

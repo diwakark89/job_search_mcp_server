@@ -30,8 +30,7 @@ def scrape_jobs(
     site_name: str | list[str] | Site | list[Site] | None = None,
     search_term: str | None = None,
     google_search_term: str | None = None,
-    location: str | None = None,
-    distance: int | None = 50,
+    cities: list[str] | None = None,
     is_remote: bool = False,
     job_type: str | None = None,
     easy_apply: bool | None = None,
@@ -47,12 +46,39 @@ def scrape_jobs(
     enforce_annual_salary: bool = False,
     verbose: int = 0,
     user_agent: str = None,
+    # Deprecated parameters (kept for backward compatibility, but ignored)
+    location: str | None = None,
+    distance: int | None = None,
     **kwargs,
 ) -> pd.DataFrame:
     """
     Scrapes job data from job boards concurrently
-    :return: Pandas DataFrame containing job data
+    
+    Args:
+        site_name: Job board(s) to scrape
+        search_term: Job search keywords
+        cities: List of cities to search (e.g., ['Munich', 'Berlin', 'Darmstadt'])
+        is_remote: Filter for remote jobs only
+        job_type: Type of employment
+        easy_apply: Filter for jobs with easy apply
+        results_wanted: Number of results per city
+        country_indeed: Country for job search
+        ... other parameters ...
+    
+    Returns: Pandas DataFrame containing job data
+    
+    Note: The 'location' and 'distance' parameters are deprecated and will be ignored.
+          Use 'cities' parameter instead.
     """
+    if location is not None or distance is not None:
+        import warnings
+        warnings.warn(
+            "The 'location' and 'distance' parameters are deprecated. Use 'cities' instead. "
+            "Example: scrape_jobs(cities=['Munich', 'Berlin'], ...)",
+            DeprecationWarning,
+            stacklevel=2
+        )
+    
     SCRAPER_MAPPING = {
         Site.LINKEDIN: LinkedIn,
         Site.INDEED: Indeed,
@@ -82,25 +108,32 @@ def scrape_jobs(
 
     country_enum = Country.from_string(country_indeed)
 
-    scraper_input = ScraperInput(
-        site_type=get_site_type(),
-        country=country_enum,
-        search_term=search_term,
-        google_search_term=google_search_term,
-        location=location,
-        distance=distance,
-        is_remote=is_remote,
-        job_type=job_type,
-        easy_apply=easy_apply,
-        description_format=description_format,
-        linkedin_fetch_description=linkedin_fetch_description,
-        results_wanted=results_wanted,
-        linkedin_company_ids=linkedin_company_ids,
-        offset=offset,
-        hours_old=hours_old,
-    )
+    # Handle multi-city orchestration
+    # If cities are specified, we'll create one ScraperInput per city
+    # Otherwise, create a single ScraperInput with no location
+    cities_to_search = cities if cities else [None]
+    
+    def create_scraper_input_for_city(city: str | None) -> ScraperInput:
+        """Create a ScraperInput for a specific city (or no city filter if city is None)"""
+        return ScraperInput(
+            site_type=get_site_type(),
+            country=country_enum,
+            search_term=search_term,
+            google_search_term=google_search_term,
+            location=city,  # Temporarily use location field for backward compatibility with scrapers
+            cities=[city] if city else None,
+            is_remote=is_remote,
+            job_type=job_type,
+            easy_apply=easy_apply,
+            description_format=description_format,
+            linkedin_fetch_description=linkedin_fetch_description,
+            results_wanted=results_wanted,
+            linkedin_company_ids=linkedin_company_ids,
+            offset=offset,
+            hours_old=hours_old,
+        )
 
-    def scrape_site(site: Site) -> tuple[str, JobResponse]:
+    def scrape_site(site: Site, scraper_input: ScraperInput) -> tuple[str, JobResponse]:
         scraper_class = SCRAPER_MAPPING[site]
         scraper = scraper_class(proxies=proxies, ca_cert=ca_cert, user_agent=user_agent)
         scraped_data: JobResponse = scraper.scrape(scraper_input)
@@ -110,21 +143,29 @@ def scrape_jobs(
         create_logger(display_name).info("finished scraping")
         return site.value, scraped_data
 
-    site_to_jobs_dict = {}
+    # Aggregate results from all cities
+    all_jobs_by_site = {}
+    
+    for city in cities_to_search:
+        scraper_input = create_scraper_input_for_city(city)
+        site_to_jobs_dict = {}
 
-    with ThreadPoolExecutor() as executor:
-        future_to_site = {
-            executor.submit(scrape_site, site): site for site in scraper_input.site_type
-        }
+        with ThreadPoolExecutor() as executor:
+            future_to_site = {
+                executor.submit(scrape_site, site, scraper_input): site for site in scraper_input.site_type
+            }
 
-        for future in as_completed(future_to_site):
-            site_value, scraped_data = future.result()
-            site_to_jobs_dict[site_value] = scraped_data
+            for future in as_completed(future_to_site):
+                site_value, scraped_data = future.result()
+                if site_value not in all_jobs_by_site:
+                    all_jobs_by_site[site_value] = []
+                all_jobs_by_site[site_value].extend(scraped_data.jobs)
 
+    # Convert aggregated results to DataFrame format
     jobs_dfs: list[pd.DataFrame] = []
-
-    for site, job_response in site_to_jobs_dict.items():
-        for job in job_response.jobs:
+    
+    for site, job_list in all_jobs_by_site.items():
+        for job in job_list:
             job_data = job.model_dump()
             job_data["site"] = site
             job_data["company"] = job_data["company_name"]

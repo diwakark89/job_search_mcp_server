@@ -6,7 +6,7 @@ Provides a direct command-line interface for searching jobs without MCP protocol
 overhead. Designed to be called by OpenClaw's exec tool or any shell.
 
 Usage:
-    jobspy-search "software engineer" --location "NYC" --sites linkedin,indeed
+    jobspy-search "software engineer" --cities Munich,Berlin --country Germany --sites linkedin,indeed
     jobspy-search "data scientist" --remote --results 5 --hours-old 48
 """
 
@@ -57,9 +57,16 @@ def main() -> None:
         help="Job search keywords (e.g. 'software engineer', 'data scientist')",
     )
     parser.add_argument(
-        "--location",
+        "--cities",
         default=None,
-        help="Job location (e.g. 'San Francisco, CA', 'Remote')",
+        help="Comma-separated list of cities to search (e.g. 'Munich,Berlin,Darmstadt'). "
+             "If specified, search is limited to these cities only.",
+    )
+    parser.add_argument(
+        "--country",
+        default=None,
+        help="Country for job search (default from preferences; fallback: usa). "
+             "Examples: Germany, USA, UK, Canada, India",
     )
     parser.add_argument(
         "--sites",
@@ -109,17 +116,6 @@ def main() -> None:
         help="Only jobs posted within last N hours (1-72, default: 24)",
     )
     parser.add_argument(
-        "--distance",
-        type=int,
-        default=50,
-        help="Search radius in miles (1-100, default: 50)",
-    )
-    parser.add_argument(
-        "--country",
-        default=None,
-        help="Country for Indeed/Glassdoor (default from preferences; fallback: usa)",
-    )
-    parser.add_argument(
         "--fetch-descriptions",
         action="store_true",
         help="Fetch full job descriptions from LinkedIn/Naukri (slower)",
@@ -136,7 +132,13 @@ def main() -> None:
             "search_term is required when no preferred roles are configured.",
         )
 
-    effective_location = args.location if args.location is not None else runtime_defaults.default_location
+    # Parse cities from comma-separated list
+    effective_cities: list[str] = []
+    if args.cities:
+        effective_cities = [city.strip() for city in args.cities.split(",") if city.strip()]
+    elif runtime_defaults.default_cities:
+        effective_cities = runtime_defaults.default_cities
+    
     effective_country = args.country or runtime_defaults.default_country_indeed
     effective_remote = args.remote if args.remote is not None else runtime_defaults.prefer_remote
 
@@ -153,18 +155,16 @@ def main() -> None:
     # Clamp numeric parameters to safe ranges
     results_wanted = min(max(args.results, 1), 15)
     hours_old = min(max(args.hours_old, 1), 72)
-    distance = min(max(args.distance, 1), 100)
 
     try:
         jobs_df = scrape_jobs(
             site_name=site_list,
             search_term=effective_search_term,
-            location=effective_location,
+            cities=effective_cities,
             results_wanted=results_wanted,
             job_type=args.job_type,
             is_remote=effective_remote,
             hours_old=hours_old,
-            distance=distance,
             country_indeed=effective_country,
             linkedin_fetch_description=args.fetch_descriptions,
             verbose=0,

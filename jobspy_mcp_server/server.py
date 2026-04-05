@@ -19,9 +19,9 @@ from jobspy_mcp_server.jobspy_scrapers import scrape_jobs
 from jobspy_mcp_server.jobspy_scrapers.model import Country
 from jobspy_mcp_server.preferences import derive_runtime_defaults, load_search_preferences
 from jobspy_mcp_server.guardrails import (
-    DISTANCE_DEFAULT,
-    DISTANCE_MAX,
-    DISTANCE_MIN,
+    CITIES_DEFAULT,
+    CITIES_MAX,
+    CITIES_MIN,
     HOURS_OLD_DEFAULT,
     HOURS_OLD_MAX,
     HOURS_OLD_MIN,
@@ -63,13 +63,12 @@ def _error_envelope(code: str, message: str) -> str:
 async def scrape_jobs_tool(
     ctx: Context,
     search_term: str | None = None,
-    location: str | None = None,
+    cities: list[str] | None = None,
     site_name: list[str] = SITES_DEFAULT,
     results_wanted: int = RESULTS_WANTED_DEFAULT,
     job_type: str | None = None,
     is_remote: bool | None = None,
     hours_old: int = HOURS_OLD_DEFAULT,
-    distance: int = DISTANCE_DEFAULT,
     easy_apply: bool = False,
     country_indeed: str | None = None,
     linkedin_fetch_description: bool = False,
@@ -82,13 +81,13 @@ async def scrape_jobs_tool(
     Args:
         search_term: Job search keywords (e.g., 'software engineer', 'data scientist')
         ctx: MCP context for progress reporting
-        location: Job location (e.g., 'San Francisco, CA', 'New York', 'Remote')
+        cities: List of cities to search (e.g., ['Munich', 'Berlin', 'Darmstadt']). 
+                If provided, search is limited to these cities only.
         site_name: Job boards to search (1-3 sites, default: linkedin)
         results_wanted: Number of job results to retrieve (1-15, default 10)
         job_type: Type of employment ('fulltime', 'parttime', 'internship', 'contract')
         is_remote: Filter for remote jobs only (None applies preference defaults)
         hours_old: Only return jobs posted within the last N hours (1-72, default 24)
-        distance: Search radius in miles from location (1-100, default 50)
         easy_apply: Filter for jobs with easy apply options
         country_indeed: Country for Indeed/Glassdoor searches (None applies preference defaults)
         linkedin_fetch_description: Fetch full job descriptions from LinkedIn (slower)
@@ -108,7 +107,8 @@ async def scrape_jobs_tool(
                 "search_term is required when no preferred roles are configured.",
             )
 
-        effective_location = location if location is not None else runtime_defaults.default_location
+        # Resolve cities from argument or preferences
+        effective_cities = cities if cities is not None else runtime_defaults.default_cities
         effective_country = country_indeed or runtime_defaults.default_country_indeed
         effective_is_remote = is_remote if is_remote is not None else runtime_defaults.prefer_remote
 
@@ -137,16 +137,22 @@ async def scrape_jobs_tool(
                 f"Maximum {SITES_MAX} sites per request, got {len(site_name)}. Choose up to {SITES_MAX} from: {VALID_SITES}"
             )
 
+        # Validate cities if provided
+        if effective_cities and len(effective_cities) > CITIES_MAX:
+            return _error_envelope(
+                "validation_error",
+                f"Maximum {CITIES_MAX} cities per request, got {len(effective_cities)}."
+            )
+
         # Clamp numeric parameters to safe ranges (ADR-001)
-        original = {"results_wanted": results_wanted, "hours_old": hours_old, "distance": distance, "offset": offset}
+        original = {"results_wanted": results_wanted, "hours_old": hours_old, "offset": offset}
         results_wanted = min(max(results_wanted, RESULTS_WANTED_MIN), RESULTS_WANTED_MAX)
         hours_old = min(max(hours_old, HOURS_OLD_MIN), HOURS_OLD_MAX)
-        distance = min(max(distance, DISTANCE_MIN), DISTANCE_MAX)
         offset = min(max(offset, OFFSET_MIN), OFFSET_MAX)
         clamped = {
             k: v for k, v in {
                 "results_wanted": results_wanted, "hours_old": hours_old,
-                "distance": distance, "offset": offset,
+                "offset": offset,
             }.items() if v != original[k]
         }
         if clamped:
@@ -163,12 +169,11 @@ async def scrape_jobs_tool(
         jobs_df = scrape_jobs(
             site_name=site_name,
             search_term=effective_search_term,
-            location=effective_location,
+            cities=effective_cities,
             results_wanted=results_wanted,
             job_type=job_type,
             is_remote=effective_is_remote,
             hours_old=hours_old,
-            distance=distance,
             easy_apply=easy_apply,
             country_indeed=effective_country,
             linkedin_fetch_description=linkedin_fetch_description,

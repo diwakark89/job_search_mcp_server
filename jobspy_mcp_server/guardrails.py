@@ -16,10 +16,10 @@ HOURS_OLD_MIN = 1
 HOURS_OLD_MAX = 72
 HOURS_OLD_DEFAULT = 24
 
-# ── distance (search radius in miles) ──────────────────────────
-DISTANCE_MIN = 1
-DISTANCE_MAX = 100
-DISTANCE_DEFAULT = 50
+# ── cities (job location search) ─────────────────────────────────
+CITIES_MIN = 1
+CITIES_MAX = 25  # Maximum number of cities per search
+CITIES_DEFAULT: list[str] = []  # Empty list means no city filtering
 
 # ── offset (pagination) ────────────────────────────────────────
 OFFSET_MIN = 0

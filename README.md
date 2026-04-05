@@ -12,7 +12,7 @@ The scraper implementation is vendored directly in this repository; no external 
 - **9 job boards** — LinkedIn, Indeed, Glassdoor, ZipRecruiter, Google Jobs, Bayt (Middle East), Naukri (India), Stepstone (Germany/DACH), Xing (Germany)
 - **Normalized dedup-safe output** — `id`, `external_id`, `company_name`, `role_title`, `description`, `job_url`, `location`, `language`, `source_platform`, `scraped_at`, `content_hash`
 - **Schema-stable JSON output** — typed envelope with `ok`, `jobs`, and `error` for consistent client parsing
-- **Advanced filtering** — job type, remote-only, posting age, distance, easy apply, pagination offset
+- **Advanced filtering** — job type, remote-only, posting age, city-specific, easy apply, pagination offset
 - **Progress reporting** — real-time progress updates via MCP context
 - **Docker support** — single-image deployment
 - **Fully self-contained** — scraper source vendored under `jobspy_mcp_server/jobspy_scrapers/`
@@ -140,7 +140,8 @@ Then open `http://localhost:6274` in your browser.
 5. **Select `scrape_jobs_tool`** — click it. The right panel shows an input form with all parameters.
 6. **Fill in parameters** — enter values in the form fields:
    - `search_term` (required): e.g. `software engineer`
-   - `location`: e.g. `New York, NY`
+   - `cities`: e.g. `["Munich", "Berlin", "Frankfurt"]` (optional; specify cities to limit search)
+   - `country_indeed`: e.g. `germany` (default: usa)
    - `site_name`: e.g. `["indeed"]`
    - `results_wanted`: e.g. `5`
    - Leave other fields at their defaults or adjust as needed.
@@ -154,7 +155,8 @@ Set these parameters in the Inspector form:
 | Field | Value |
 |---|---|
 | `search_term` | `android engineer` |
-| `location` | `San Francisco, CA` |
+| `cities` | `["San Francisco"]` |
+| `country_indeed` | `usa` |
 | `site_name` | `["linkedin"]` |
 | `results_wanted` | `3` |
 | `linkedin_fetch_description` | `true` |
@@ -255,7 +257,7 @@ OpenClaw does not have native MCP client support, so the integration uses two br
 pip install -e /path/to/jobspy-mcp-server
 
 # Test the CLI (JSON output)
-jobspy-search "python developer" --location "New York" --sites linkedin --results 5
+jobspy-search "python developer" --cities Munich,Berlin,Frankfurt --country Germany --sites linkedin --results 5
 ```
 
 **Quick start — HTTP (web_fetch):**
@@ -393,13 +395,12 @@ Search for jobs across multiple job boards.
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `search_term` | string | **required** | Main search keyword(s), for example `"python developer"`. |
-| `location` | string | `null` | Location filter (city/state/country/region). |
+| `cities` | list[string] | `[]` | List of cities to search (e.g., `["Munich", "Berlin", "Frankfurt"]`). If specified, search is limited to these cities only. Leave empty for no city filter. |
 | `site_name` | list[string] | `["linkedin"]` | Supported values: `linkedin`, `indeed`, `glassdoor`, `zip_recruiter`, `google`, `bayt`, `naukri`, `stepstone`, `xing`. Minimum 1 and maximum 3 sites per request. |
 | `results_wanted` | int | `10` | Desired result count. Guardrailed to 1-15. Some providers cap internally (see provider table below). |
 | `job_type` | string | `null` | Supported values come from the internal `JobType` enum: `fulltime`, `parttime`, `internship`, `contract`, `temporary`, `other` and more aliases. |
 | `is_remote` | bool | `false` | Enables remote-only filtering where supported. |
 | `hours_old` | int | `24` | Filters by posting age where supported. Guardrailed to 1-72. |
-| `distance` | int | `50` | Radius in miles where provider supports location-radius queries. |
 | `easy_apply` | bool | `false` | Easy-apply filter where supported. |
 | `country_indeed` | string | `"usa"` | Country enum selector. Primarily used by Indeed and Glassdoor. |
 | `linkedin_fetch_description` | bool | `false` | Enables per-job detail fetch on LinkedIn and Naukri (slower). |

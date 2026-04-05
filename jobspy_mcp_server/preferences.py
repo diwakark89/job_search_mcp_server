@@ -24,7 +24,7 @@ class SearchPreferences:
 @dataclass(frozen=True)
 class RuntimePreferenceDefaults:
     default_search_term: str | None
-    default_location: str | None
+    default_cities: list[str]
     default_country_indeed: str
     prefer_remote: bool
     prefer_hybrid: bool
@@ -144,22 +144,24 @@ def load_search_preferences(preferences_file: str | None = None) -> SearchPrefer
 
 
 def derive_runtime_defaults(preferences: SearchPreferences) -> RuntimePreferenceDefaults:
-    default_location: str | None = None
+    # Extract cities from locations, excluding "remote" and "hybrid" keywords
+    default_cities: list[str] = []
     for location in preferences.locations:
         location_key = location.lower()
         if "remote" in location_key or "hybrid" in location_key:
             continue
-        default_location = location
-        break
+        if location not in default_cities:  # Avoid duplicates
+            default_cities.append(location)
 
     default_search_term = preferences.roles[0] if preferences.roles else None
 
+    # Auto-detect country from cities if possible (e.g., detect "Germany" from city names)
     prefers_germany = any("germany" in location.lower() for location in preferences.locations)
     default_country_indeed = "germany" if prefers_germany else "usa"
 
     return RuntimePreferenceDefaults(
         default_search_term=default_search_term,
-        default_location=default_location,
+        default_cities=default_cities,
         default_country_indeed=default_country_indeed,
         prefer_remote="remote" in preferences.job_types,
         prefer_hybrid="hybrid" in preferences.job_types,

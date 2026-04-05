@@ -17,8 +17,8 @@ from jobspy_mcp_server.server import (
     scrape_jobs_tool,
 )
 from jobspy_mcp_server.guardrails import (
-    DISTANCE_MAX,
-    DISTANCE_MIN,
+    CITIES_MAX,
+    CITIES_MIN,
     HOURS_OLD_DEFAULT,
     HOURS_OLD_MAX,
     HOURS_OLD_MIN,
@@ -94,7 +94,7 @@ class TestMCPEnvelopeBehavior:
     @patch("jobspy_mcp_server.server.scrape_jobs")
     def test_scrape_jobs_tool_success_returns_envelope(self, mock_scrape_jobs, mock_context, sample_jobs_df):
         mock_scrape_jobs.return_value = sample_jobs_df
-        result = asyncio.run(scrape_jobs_tool(search_term="python developer", location="San Francisco, CA", ctx=mock_context))
+        result = asyncio.run(scrape_jobs_tool(search_term="python developer", cities=["San Francisco"], ctx=mock_context))
         payload = _parse_envelope(result)
         assert payload["ok"] is True
         assert payload["error"] is None
@@ -193,18 +193,6 @@ class TestInputGuardrails:
         assert mock_scrape.call_args.kwargs["hours_old"] == HOURS_OLD_DEFAULT
 
     @patch("jobspy_mcp_server.server.scrape_jobs")
-    def test_distance_clamped_to_min(self, mock_scrape, mock_context):
-        mock_scrape.return_value = pd.DataFrame()
-        asyncio.run(scrape_jobs_tool(search_term="test", ctx=mock_context, distance=0))
-        assert mock_scrape.call_args.kwargs["distance"] == DISTANCE_MIN
-
-    @patch("jobspy_mcp_server.server.scrape_jobs")
-    def test_distance_clamped_to_max(self, mock_scrape, mock_context):
-        mock_scrape.return_value = pd.DataFrame()
-        asyncio.run(scrape_jobs_tool(search_term="test", ctx=mock_context, distance=500))
-        assert mock_scrape.call_args.kwargs["distance"] == DISTANCE_MAX
-
-    @patch("jobspy_mcp_server.server.scrape_jobs")
     def test_offset_clamped_to_min(self, mock_scrape, mock_context):
         mock_scrape.return_value = pd.DataFrame()
         asyncio.run(scrape_jobs_tool(search_term="test", ctx=mock_context, offset=-1))
@@ -276,7 +264,7 @@ class TestPreferencePrecedenceMCP:
         mock_load.return_value = SearchPreferences([], [], [], 0, None)
         mock_derive.return_value = RuntimePreferenceDefaults(
             default_search_term="Senior Software Engineer",
-            default_location="Germany",
+            default_cities=["Germany"],
             default_country_indeed="germany",
             prefer_remote=True,
             prefer_hybrid=True,
@@ -289,7 +277,7 @@ class TestPreferencePrecedenceMCP:
         payload = _parse_envelope(result)
         assert payload["ok"] is True
         assert mock_scrape.call_args.kwargs["search_term"] == "Senior Software Engineer"
-        assert mock_scrape.call_args.kwargs["location"] == "Germany"
+        assert mock_scrape.call_args.kwargs["cities"] == ["Germany"]
         assert mock_scrape.call_args.kwargs["country_indeed"] == "germany"
         assert mock_scrape.call_args.kwargs["is_remote"] is True
 
@@ -300,7 +288,7 @@ class TestPreferencePrecedenceMCP:
         mock_load.return_value = SearchPreferences([], [], [], 0, None)
         mock_derive.return_value = RuntimePreferenceDefaults(
             default_search_term="Senior Software Engineer",
-            default_location="Germany",
+            default_cities=["Germany"],
             default_country_indeed="germany",
             prefer_remote=True,
             prefer_hybrid=True,
@@ -313,13 +301,13 @@ class TestPreferencePrecedenceMCP:
             scrape_jobs_tool(
                 ctx=mock_context,
                 search_term="Cloud Engineer",
-                location="Frankfurt",
+                cities=["Frankfurt", "Berlin"],
                 country_indeed="usa",
                 is_remote=False,
             )
         )
         assert mock_scrape.call_args.kwargs["search_term"] == "Cloud Engineer"
-        assert mock_scrape.call_args.kwargs["location"] == "Frankfurt"
+        assert mock_scrape.call_args.kwargs["cities"] == ["Frankfurt", "Berlin"]
         assert mock_scrape.call_args.kwargs["country_indeed"] == "usa"
         assert mock_scrape.call_args.kwargs["is_remote"] is False
 
@@ -332,7 +320,7 @@ class TestPreferencePrecedenceCLI:
         mock_load.return_value = SearchPreferences([], [], [], 0, None)
         mock_derive.return_value = RuntimePreferenceDefaults(
             default_search_term="Senior Software Engineer",
-            default_location="Germany",
+            default_cities=["Germany"],
             default_country_indeed="germany",
             prefer_remote=True,
             prefer_hybrid=True,
@@ -347,7 +335,7 @@ class TestPreferencePrecedenceCLI:
 
         assert exit_info.value.code == 0
         assert mock_scrape.call_args.kwargs["search_term"] == "Senior Software Engineer"
-        assert mock_scrape.call_args.kwargs["location"] == "Germany"
+        assert mock_scrape.call_args.kwargs["cities"] == ["Germany"]
         assert mock_scrape.call_args.kwargs["country_indeed"] == "germany"
         assert mock_scrape.call_args.kwargs["is_remote"] is True
 
@@ -362,7 +350,7 @@ class TestPreferencePrecedenceCLI:
         mock_load.return_value = SearchPreferences([], [], [], 0, None)
         mock_derive.return_value = RuntimePreferenceDefaults(
             default_search_term="Senior Software Engineer",
-            default_location="Germany",
+            default_cities=["Germany"],
             default_country_indeed="germany",
             prefer_remote=True,
             prefer_hybrid=True,
@@ -376,8 +364,8 @@ class TestPreferencePrecedenceCLI:
             [
                 "jobspy-search",
                 "Backend Engineer",
-                "--location",
-                "Frankfurt",
+                "--cities",
+                "Frankfurt,Berlin",
                 "--country",
                 "usa",
             ],
@@ -387,7 +375,7 @@ class TestPreferencePrecedenceCLI:
 
         assert exit_info.value.code == 0
         assert mock_scrape.call_args.kwargs["search_term"] == "Backend Engineer"
-        assert mock_scrape.call_args.kwargs["location"] == "Frankfurt"
+        assert mock_scrape.call_args.kwargs["cities"] == ["Frankfurt", "Berlin"]
         assert mock_scrape.call_args.kwargs["country_indeed"] == "usa"
 
 
