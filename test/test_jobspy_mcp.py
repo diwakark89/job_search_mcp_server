@@ -378,7 +378,6 @@ class TestPreferencePrecedenceCLI:
         assert mock_scrape.call_args.kwargs["cities"] == ["Frankfurt", "Berlin"]
         assert mock_scrape.call_args.kwargs["country_indeed"] == "usa"
 
-
 class TestJobSpyIntegration:
     @pytest.mark.integration
     def test_real_jobspy_import(self):

@@ -92,7 +92,7 @@ async def scrape_jobs_tool(
         country_indeed: Country for Indeed/Glassdoor searches (None applies preference defaults)
         linkedin_fetch_description: Fetch full job descriptions from LinkedIn (slower)
         offset: Number of results to skip for pagination (0-1000)
-    
+
     Returns:
         JSON envelope with `ok`, `jobs`, and `error` keys
     """
