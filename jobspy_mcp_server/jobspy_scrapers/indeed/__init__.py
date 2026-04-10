@@ -6,6 +6,7 @@ from typing import Tuple
 
 from jobspy_mcp_server.jobspy_scrapers.indeed.constant import job_search_query, api_headers
 from jobspy_mcp_server.jobspy_scrapers.indeed.util import is_job_remote, get_compensation, get_job_type
+from jobspy_mcp_server.jobspy_scrapers.exception import IndeedException
 from jobspy_mcp_server.jobspy_scrapers.model import (
     Scraper,
     ScraperInput,
@@ -46,6 +47,7 @@ class Indeed(Scraper):
         self.api_country_code = None
         self.base_url = None
         self.api_url = "https://apis.indeed.com/graphql"
+        self.last_error: str | None = None
 
     def scrape(self, scraper_input: ScraperInput) -> JobResponse:
         """
@@ -54,6 +56,7 @@ class Indeed(Scraper):
         :return: job_response
         """
         self.scraper_input = scraper_input
+        self.last_error = None
         domain, self.api_country_code = self.scraper_input.country.indeed_domain_value
         self.base_url = f"https://{domain}.indeed.com"
         self.headers = api_headers.copy()
@@ -73,6 +76,10 @@ class Indeed(Scraper):
                 break
             job_list += jobs
             page += 1
+
+        if not job_list and self.last_error:
+            raise IndeedException(self.last_error)
+
         return JobResponse(
             jobs=job_list[
                 scraper_input.offset : scraper_input.offset
@@ -94,13 +101,18 @@ class Indeed(Scraper):
             if self.scraper_input.search_term
             else ""
         )
+        location_clause = ""
+        if self.scraper_input.location:
+            escaped_location = self.scraper_input.location.replace('"', '\\"')
+            # Indeed GraphQL currently requires radius whenever location is provided.
+            radius = self.scraper_input.distance if self.scraper_input.distance is not None else 50
+            location_clause = (
+                f'location: {{where: "{escaped_location}", radius: {radius}, radiusUnit: MILES}}'
+            )
+
         query = job_search_query.format(
             what=(f'what: "{search_term}"' if search_term else ""),
-            location=(
-                f'location: {{where: "{self.scraper_input.location}", radius: {self.scraper_input.distance}, radiusUnit: MILES}}'
-                if self.scraper_input.location
-                else ""
-            ),
+            location=location_clause,
             dateOnIndeed=self.scraper_input.hours_old,
             cursor=f'cursor: "{cursor}"' if cursor else "",
             filters=filters,
@@ -118,13 +130,31 @@ class Indeed(Scraper):
             verify=False,
         )
         if not response.ok:
+            self.last_error = f"Indeed API failure: HTTP {response.status_code}"
             log.info(
                 f"responded with status code: {response.status_code} (submit GitHub issue if this appears to be a bug)"
             )
+            try:
+                data = response.json()
+                if data.get("errors"):
+                    self.last_error = f"Indeed API failure: {data['errors'][0].get('message', 'unknown error')}"
+            except Exception:
+                pass
             return jobs, new_cursor
         data = response.json()
-        jobs = data["data"]["jobSearch"]["results"]
-        new_cursor = data["data"]["jobSearch"]["pageInfo"]["nextCursor"]
+        if data.get("errors"):
+            self.last_error = f"Indeed API failure: {data['errors'][0].get('message', 'unknown error')}"
+            log.error("Indeed: API errors returned: %s", data["errors"])
+            return jobs, new_cursor
+
+        job_search = data.get("data", {}).get("jobSearch")
+        if not job_search:
+            self.last_error = "Indeed API failure: Missing jobSearch payload in API response"
+            log.error("Indeed: Missing jobSearch payload in API response")
+            return jobs, new_cursor
+
+        jobs = job_search.get("results", [])
+        new_cursor = job_search.get("pageInfo", {}).get("nextCursor")
 
         job_list = []
         for job in jobs:
@@ -216,6 +246,7 @@ class Indeed(Scraper):
             id=f'in-{job["key"]}',
             title=job["title"],
             description=description,
+            description_source="listing_api" if description else None,
             company_name=job["employer"].get("name") if job.get("employer") else None,
             company_url=(f"{self.base_url}{rel_url}" if job["employer"] else None),
             company_url_direct=(

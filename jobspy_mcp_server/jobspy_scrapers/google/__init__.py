@@ -196,6 +196,7 @@ class Google(Scraper):
             date_posted=date_posted,
             is_remote="remote" in description.lower() or "wfh" in description.lower(),
             description=description,
+            description_source="listing_api" if description else None,
             emails=extract_emails_from_text(description),
             job_type=extract_job_type(description),
         )

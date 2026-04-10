@@ -11,12 +11,21 @@ Usage:
 """
 
 import argparse
-import json
 import sys
 
-from jobspy_mcp_server.json_output import build_jobs_json_payload
+from jobspy_mcp_server.json_output import (
+    build_error_envelope,
+    build_jobs_json_payload,
+    build_jobs_success_envelope,
+    serialize_json_payload,
+)
 from jobspy_mcp_server.jobspy_scrapers import scrape_jobs
 from jobspy_mcp_server.preferences import derive_runtime_defaults, load_search_preferences
+from jobspy_mcp_server.guardrails import (
+    RESULTS_WANTED_DEFAULT,
+    RESULTS_WANTED_MAX,
+    RESULTS_WANTED_MIN,
+)
 
 VALID_SITES = [
     "linkedin", "indeed", "glassdoor", "zip_recruiter",
@@ -25,23 +34,20 @@ VALID_SITES = [
 
 
 def _print_json(payload: object, exit_code: int) -> None:
-    print(json.dumps(payload, indent=2, default=str))
+    print(serialize_json_payload(payload, indent=2))
     sys.exit(exit_code)
 
 
-def _print_success_envelope(jobs: list[dict], exit_code: int = 0) -> None:
-    _print_json({"ok": True, "jobs": jobs, "error": None}, exit_code)
+def _print_success_envelope(
+    jobs: list[dict],
+    exit_code: int = 0,
+    site_errors: list[dict] | None = None,
+) -> None:
+    _print_json(build_jobs_success_envelope(jobs, site_errors=site_errors), exit_code)
 
 
 def _print_error_envelope(code: str, message: str, exit_code: int = 1) -> None:
-    _print_json(
-        {
-            "ok": False,
-            "jobs": [],
-            "error": {"code": code, "message": message},
-        },
-        exit_code,
-    )
+    _print_json(build_error_envelope(code, message, jobs=[]), exit_code)
 
 
 def main() -> None:
@@ -77,8 +83,11 @@ def main() -> None:
     parser.add_argument(
         "--results",
         type=int,
-        default=10,
-        help="Number of results (1-15, default: 10)",
+        default=RESULTS_WANTED_DEFAULT,
+        help=(
+            "Number of results "
+            f"({RESULTS_WANTED_MIN}-{RESULTS_WANTED_MAX}, default: {RESULTS_WANTED_DEFAULT})"
+        ),
     )
     parser.add_argument(
         "--job-type",
@@ -86,11 +95,19 @@ def main() -> None:
         choices=["fulltime", "parttime", "internship", "contract"],
         help="Type of employment",
     )
-    parser.add_argument(
+    remote_group = parser.add_mutually_exclusive_group()
+    remote_group.add_argument(
         "--remote",
+        dest="remote",
         action="store_true",
         default=None,
         help="Filter for remote jobs only",
+    )
+    remote_group.add_argument(
+        "--no-remote",
+        dest="remote",
+        action="store_false",
+        help="Disable remote-only filtering even if preferences default to remote",
     )
     parser.add_argument(
         "--preferences-file",
@@ -117,8 +134,9 @@ def main() -> None:
     )
     parser.add_argument(
         "--fetch-descriptions",
+        "--fetch-description",
         action="store_true",
-        help="Fetch full job descriptions from LinkedIn/Naukri (slower)",
+        help="Fetch full job descriptions when supported by the site (slower)",
     )
     args = parser.parse_args()
 
@@ -153,7 +171,7 @@ def main() -> None:
         _print_error_envelope("validation_error", f"Maximum 3 sites per request, got {len(site_list)}.")
 
     # Clamp numeric parameters to safe ranges
-    results_wanted = min(max(args.results, 1), 15)
+    results_wanted = min(max(args.results, RESULTS_WANTED_MIN), RESULTS_WANTED_MAX)
     hours_old = min(max(args.hours_old, 1), 72)
 
     try:
@@ -173,11 +191,13 @@ def main() -> None:
     except Exception as e:
         _print_error_envelope("runtime_error", f"Job search failed: {e}")
 
+    site_errors = jobs_df.attrs.get("site_errors") if hasattr(jobs_df, "attrs") else None
+
     if jobs_df.empty:
-        _print_success_envelope([], 0)
+        _print_success_envelope([], 0, site_errors=site_errors)
 
     jobs_list = build_jobs_json_payload(jobs_df)
-    _print_success_envelope(jobs_list, 0)
+    _print_success_envelope(jobs_list, 0, site_errors=site_errors)
 
 
 if __name__ == "__main__":

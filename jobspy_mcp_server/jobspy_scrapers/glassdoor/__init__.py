@@ -49,6 +49,7 @@ class Glassdoor(Scraper):
         self.jobs_per_page = 30
         self.max_pages = 30
         self.seen_urls = set()
+        self.last_error: str | None = None
 
     def scrape(self, scraper_input: ScraperInput) -> JobResponse:
         """
@@ -57,6 +58,7 @@ class Glassdoor(Scraper):
         :return: JobResponse containing a list of jobs.
         """
         self.scraper_input = scraper_input
+        self.last_error = None
         self.scraper_input.results_wanted = min(900, scraper_input.results_wanted)
         self.base_url = self.scraper_input.country.get_glassdoor_url()
 
@@ -94,6 +96,8 @@ class Glassdoor(Scraper):
             except Exception as e:
                 log.error(f"Glassdoor: {str(e)}")
                 break
+        if not job_list and self.last_error:
+            raise GlassdoorException(self.last_error)
         return JobResponse(jobs=job_list)
 
     def _fetch_jobs_page(
@@ -128,6 +132,7 @@ class Glassdoor(Scraper):
             ValueError,
             Exception,
         ) as e:
+            self.last_error = f"Glassdoor API failure: {str(e)}"
             log.error(f"Glassdoor: {str(e)}")
             return jobs, None
 
@@ -212,6 +217,7 @@ class Glassdoor(Scraper):
             compensation=compensation,
             is_remote=is_remote,
             description=description,
+            description_source="detail_page" if description else None,
             emails=extract_emails_from_text(description) if description else None,
             company_logo=company_logo,
             listing_type=listing_type,

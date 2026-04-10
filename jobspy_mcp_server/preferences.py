@@ -7,6 +7,8 @@ from typing import Any
 
 import yaml
 
+from jobspy_mcp_server.guardrails import IS_REMOTE_DEFAULT
+
 
 KNOWN_SENIORITY = {"junior", "mid", "senior", "lead"}
 KNOWN_WORK_MODES = {"remote", "hybrid", "on-site", "onsite", "on site"}
@@ -163,7 +165,9 @@ def derive_runtime_defaults(preferences: SearchPreferences) -> RuntimePreference
         default_search_term=default_search_term,
         default_cities=default_cities,
         default_country_indeed=default_country_indeed,
-        prefer_remote="remote" in preferences.job_types,
+        prefer_remote=("remote" in preferences.job_types) or (
+            not preferences.job_types and IS_REMOTE_DEFAULT
+        ),
         prefer_hybrid="hybrid" in preferences.job_types,
         min_salary_eur=preferences.min_salary_eur,
         seniority=preferences.seniority,

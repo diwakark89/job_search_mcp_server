@@ -1,6 +1,10 @@
 # JobSpy MCP Server
 
-A self-contained [MCP (Model Context Protocol)](https://modelcontextprotocol.io) server that exposes multi-site job scraping as AI-callable tools. Connect it to any MCP-compatible client (Claude Desktop, Cursor, custom agents) and search millions of job listings across LinkedIn, Indeed, Glassdoor, ZipRecruiter, Google Jobs, and regional boards — all through natural language or structured tool calls.
+A self-contained [MCP (Model Context Protocol)](https://modelcontextprotocol.io) server
+that exposes multi-site job scraping as AI-callable tools.
+Connect it to any MCP-compatible client (Claude Desktop, Cursor, custom agents) and search
+millions of job listings across LinkedIn, Indeed, Glassdoor, ZipRecruiter, Google Jobs,
+and regional boards — all through natural language or structured tool calls.
 
 The scraper implementation is vendored directly in this repository; no external `python-jobspy` package is required.
 
@@ -11,18 +15,29 @@ The scraper implementation is vendored directly in this repository; no external 
 - **4 MCP tools** — `scrape_jobs_tool`, `get_supported_countries`, `get_supported_sites`, `get_job_search_tips`
 - **9 job boards** — LinkedIn, Indeed, Glassdoor, ZipRecruiter, Google Jobs, Bayt (Middle East), Naukri (India), Stepstone (Germany/DACH), Xing (Germany)
 - **Normalized dedup-safe output** — `id`, `external_id`, `company_name`, `role_title`, `description`, `job_url`, `location`, `language`, `source_platform`, `scraped_at`, `content_hash`
-- **Schema-stable JSON output** — typed envelope with `ok`, `jobs`, and `error` for consistent client parsing
+- **Schema-stable JSON output** — all public tool-style APIs return JSON envelopes for consistent client parsing
 - **Advanced filtering** — job type, remote-only, posting age, city-specific, easy apply, pagination offset
 - **Progress reporting** — real-time progress updates via MCP context
 - **Docker support** — single-image deployment
 - **Fully self-contained** — scraper source vendored under `jobspy_mcp_server/jobspy_scrapers/`
+
+## API Reference
+
+The canonical API contract lives in [docs/API_Integration.md](docs/API_Integration.md).
+
+Use that document for:
+
+- MCP tool parameters and JSON response shapes
+- CLI invocation and stdout contract
+- MCP transport endpoint details
+- migration guidance for older markdown-based helper outputs
 
 ---
 
 ## Tech Stack
 
 | Layer | Technology |
-|---|---|
+| --- | --- |
 | MCP framework | [FastMCP](https://github.com/jlowin/fastmcp) + `mcp>=1.1.0` |
 | Language | Python 3.10+ |
 | Scraping | Custom HTTP scrapers (requests, tls-client, BeautifulSoup4) |
@@ -37,7 +52,7 @@ The scraper implementation is vendored directly in this repository; no external 
 
 ## Project Structure
 
-```
+```text
 jobspy-mcp-server/
 ├── jobspy_mcp_server/
 │   ├── __init__.py            # Package exports
@@ -99,21 +114,25 @@ pip install -e .
 ## Running the Server
 
 **uv:**
+
 ```bash
 uv run python -m jobspy_mcp_server
 ```
 
 **Python:**
+
 ```bash
 python -m jobspy_mcp_server
 ```
 
 **Installed script entry point:**
+
 ```bash
 jobspy-mcp-server
 ```
 
 **Docker:**
+
 ```bash
 docker build -t jobspy-mcp-server .
 docker run --rm -it jobspy-mcp-server
@@ -153,7 +172,7 @@ Then open `http://localhost:6274` in your browser.
 Set these parameters in the Inspector form:
 
 | Field | Value |
-|---|---|
+| --- | --- |
 | `search_term` | `android engineer` |
 | `cities` | `["San Francisco"]` |
 | `country_indeed` | `usa` |
@@ -161,7 +180,12 @@ Set these parameters in the Inspector form:
 | `results_wanted` | `3` |
 | `linkedin_fetch_description` | `true` |
 
-> **Important:** LinkedIn listings do not include job descriptions by default. Set `linkedin_fetch_description` to `true` to fetch the full description for each job. This makes one extra HTTP request per job, so it is slower. If you leave it `false` (the default), the `description` field will be `null` for LinkedIn results. This does not affect other sites like Indeed or Glassdoor, which include descriptions automatically.
+> **Important:** LinkedIn listings do not include job descriptions by default.
+> Set `linkedin_fetch_description` to `true` to fetch the full description for each job.
+> This makes one extra HTTP request per job, so it is slower.
+> If you leave it `false` (the default), the `description` field will be `null` for
+> LinkedIn results. This does not affect other sites like Indeed or Glassdoor,
+> which include descriptions automatically.
 
 The response will be a JSON envelope like:
 
@@ -204,6 +228,7 @@ Windows config path: `%APPDATA%\Claude\claude_desktop_config.json`
 macOS config path: `~/Library/Application Support/Claude/claude_desktop_config.json`
 
 **Using uv (recommended):**
+
 ```json
 {
   "mcpServers": {
@@ -217,6 +242,7 @@ macOS config path: `~/Library/Application Support/Claude/claude_desktop_config.j
 ```
 
 **Using installed script:**
+
 ```json
 {
   "mcpServers": {
@@ -228,6 +254,7 @@ macOS config path: `~/Library/Application Support/Claude/claude_desktop_config.j
 ```
 
 **Using Docker:**
+
 ```json
 {
   "mcpServers": {
@@ -246,7 +273,7 @@ After editing the config, restart Claude Desktop.
 OpenClaw does not have native MCP client support, so the integration uses two bridges:
 
 | Method | OpenClaw Tool | Transport | Best For |
-|--------|--------------|-----------|----------|
+| --- | --- | --- | --- |
 | **CLI wrapper** | `exec` | stdin/stdout | Quick setup, no server process |
 | **HTTP endpoint** | `web_fetch` | SSE / Streamable-HTTP | Persistent service, multiple clients |
 
@@ -257,7 +284,10 @@ OpenClaw does not have native MCP client support, so the integration uses two br
 pip install -e /path/to/jobspy-mcp-server
 
 # Test the CLI (JSON output)
-jobspy-search "python developer" --cities Munich,Berlin,Frankfurt --country Germany --sites linkedin --results 5
+jobspy-search "python developer" --cities "Munich,Berlin,Frankfurt" --country "Germany" --sites "linkedin" --results 5
+
+# Pipeline smoke test (OpenClaw/developer integration)
+jobspy-search "software engineer" --cities "Berlin" --sites "stepstone,xing" --job-type "contract" --results 1
 ```
 
 **Quick start — HTTP (web_fetch):**
@@ -293,19 +323,19 @@ Once the server is connected to a client, you can search for jobs through natura
 
 Type in the chat:
 
-```
+```text
 Search for Python developer jobs in New York on LinkedIn
 ```
 
-```
+```text
 Find remote data scientist roles on Indeed posted in the last 48 hours
 ```
 
-```
+```text
 Look for full-time software engineer jobs in London using LinkedIn and Glassdoor, fetch full descriptions
 ```
 
-```
+```text
 Find senior Java developer contract jobs on LinkedIn and Indeed, return 15 results
 ```
 
@@ -314,6 +344,7 @@ The client automatically translates these into `scrape_jobs_tool` calls.
 ### Direct Tool Calls
 
 **LinkedIn only:**
+
 ```json
 {
   "search_term": "software engineer",
@@ -325,6 +356,7 @@ The client automatically translates these into `scrape_jobs_tool` calls.
 ```
 
 **LinkedIn + Indeed combined:**
+
 ```json
 {
   "search_term": "data scientist",
@@ -336,6 +368,7 @@ The client automatically translates these into `scrape_jobs_tool` calls.
 ```
 
 **Remote jobs across all major boards:**
+
 ```json
 {
   "search_term": "frontend developer",
@@ -347,6 +380,7 @@ The client automatically translates these into `scrape_jobs_tool` calls.
 ```
 
 **India / Naukri regional search:**
+
 ```json
 {
   "search_term": "machine learning engineer",
@@ -357,6 +391,7 @@ The client automatically translates these into `scrape_jobs_tool` calls.
 ```
 
 **Middle East / Bayt search:**
+
 ```json
 {
   "search_term": "project manager",
@@ -368,6 +403,7 @@ The client automatically translates these into `scrape_jobs_tool` calls.
 ```
 
 **Structured JSON output (default):**
+
 ```json
 {
   "search_term": "android engineer",
@@ -378,11 +414,15 @@ The client automatically translates these into `scrape_jobs_tool` calls.
 ```
 
 Returns a JSON envelope with stable top-level keys: `ok`, `jobs`, and `error`.
+
 - Success: `ok=true`, `jobs=[...]`, `error=null`
 - Empty results: `ok=true`, `jobs=[]`, `error=null`
 - Validation/runtime failure: `ok=false`, `jobs=[]`, `error={"code":"...","message":"..."}`
 
-Each job object contains only: `id` (UUID), `external_id` (extracted from the URL when available), `company_name`, `role_title`, `description`, `job_url`, `location`, `language`, `source_platform`, `scraped_at`, and `content_hash` where `content_hash = SHA256(title + company + location)` after normalization.
+Each job object contains only: `id` (UUID), `external_id` (extracted from the URL when
+available), `company_name`, `role_title`, `description`, `job_url`, `location`, `language`,
+`source_platform`, `scraped_at`, and `content_hash` where
+`content_hash = SHA256(title + company + location)` after normalization.
 
 ---
 
@@ -393,13 +433,13 @@ Each job object contains only: `id` (UUID), `external_id` (extracted from the UR
 Search for jobs across multiple job boards.
 
 | Parameter | Type | Default | Description |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `search_term` | string | **required** | Main search keyword(s), for example `"python developer"`. |
 | `cities` | list[string] | `[]` | List of cities to search (e.g., `["Munich", "Berlin", "Frankfurt"]`). If specified, search is limited to these cities only. Leave empty for no city filter. |
-| `site_name` | list[string] | `["linkedin"]` | Supported values: `linkedin`, `indeed`, `glassdoor`, `zip_recruiter`, `google`, `bayt`, `naukri`, `stepstone`, `xing`. Minimum 1 and maximum 3 sites per request. |
-| `results_wanted` | int | `10` | Desired result count. Guardrailed to 1-15. Some providers cap internally (see provider table below). |
+| `site_name` | list[string] | `["linkedin"]` | Supported values: `linkedin`, `indeed`, `glassdoor`, `zip_recruiter`, `google`, `bayt`, `naukri`, `stepstone`, `xing`. Minimum 1 and maximum 5 sites per request. |
+| `results_wanted` | int | `1` | Desired result count. Guardrailed to 1-15 and treated as a global extraction budget per request (not per city) when city fan-out is used. |
 | `job_type` | string | `null` | Supported values come from the internal `JobType` enum: `fulltime`, `parttime`, `internship`, `contract`, `temporary`, `other` and more aliases. |
-| `is_remote` | bool | `false` | Enables remote-only filtering where supported. |
+| `is_remote` | bool | preference-derived | Enables remote-only filtering where supported. If omitted, runtime preference defaults are applied. |
 | `hours_old` | int | `24` | Filters by posting age where supported. Guardrailed to 1-72. |
 | `easy_apply` | bool | `false` | Easy-apply filter where supported. |
 | `country_indeed` | string | `"usa"` | Country enum selector. Primarily used by Indeed and Glassdoor. |
@@ -410,7 +450,8 @@ Search for jobs across multiple job boards.
 Parameter notes:
 
 - `site_name` is validated against a fixed allow-list in the server. Any invalid value returns an error.
-- `site_name` supports up to 3 values per request.
+- `site_name` supports up to 5 values per request.
+- `results_wanted` is a global request budget across city fan-out. Example: `results_wanted=1` returns at most one extracted job even when multiple default cities are configured.
 - `country_indeed` accepts aliases like `usa`, `us`, `united states`. Use `get_supported_countries` for the complete list.
 - `linkedin_fetch_description=true` increases runtime because it triggers additional page/API fetches.
 
@@ -418,7 +459,7 @@ Parameter notes:
 
 Returns the full list of country identifiers accepted by `country_indeed`.
 
-```
+```text
 What countries are supported for job searches?
 ```
 
@@ -426,7 +467,7 @@ What countries are supported for job searches?
 
 Returns all supported job board names with descriptions and usage guidance.
 
-```
+```text
 What job boards can I search?
 ```
 
@@ -434,7 +475,7 @@ What job boards can I search?
 
 Returns an in-depth guide covering search term optimisation, site selection, performance tips, and common troubleshooting.
 
-```
+```text
 Give me tips for finding jobs faster
 ```
 
@@ -443,32 +484,32 @@ Give me tips for finding jobs faster
 ## Supported Job Boards
 
 | `site_name` value | Platform | Region coverage | Internal behavior notes |
-|---|---|---|---|
-| `linkedin` | LinkedIn | Global | Uses offset pagination with a practical hard stop near 1000 records. Supports remote, job type, hours-old, easy apply, distance, and optional full-description fetch. |
-| `indeed` | Indeed | Multi-country | Uses country-specific domain/API codes from `country_indeed`. Supports location+distance, hours-old, job type, remote, and easy apply (conditional query branches). |
-| `glassdoor` | Glassdoor | Multi-country | Uses Glassdoor domain mapped from `country_indeed`. Supports location/remote/hours-old/job_type/easy_apply. Results are capped internally at 900. |
-| `zip_recruiter` | ZipRecruiter | US/Canada focus | Cookie + token pagination flow. Does not use `country_indeed`. Limited advanced filtering compared to LinkedIn/Indeed. |
-| `google` | Google Jobs | Global aggregation | Query-built scraping with optional `google_search_term` override (internal API), plus support for remote/job_type/hours_old/location. Results capped internally at 900. |
+| --- | --- | --- | --- |
+| `linkedin` | LinkedIn | Global | Uses offset pagination with a practical hard stop near 1000 records. Public API supports `cities`, remote filters, job type, recency, easy apply, and optional full-description fetch. |
+| `indeed` | Indeed | Multi-country | Uses country-specific domain/API codes from `country_indeed`. Public API supports `cities`, recency, job type, remote, and easy apply with provider-specific query branching. |
+| `glassdoor` | Glassdoor | Multi-country | Uses Glassdoor domain mapped from `country_indeed`. Public API supports `cities`, remote filters, recency, job type, and easy apply. Results are capped internally at 900. |
+| `zip_recruiter` | ZipRecruiter | US/Canada focus | Cookie + token pagination flow. Does not use `country_indeed`. Limited advanced filtering compared to LinkedIn or Indeed. |
+| `google` | Google Jobs | Global aggregation | Query-built scraping with optional internal overrides and support for public API filters such as remote, job type, recency, and `cities`. Results capped internally at 900. |
 | `bayt` | Bayt | Middle East focus | HTML parsing flow. Uses search term and paging primarily; advanced filters are limited. |
-| `naukri` | Naukri | India focus | JSON API flow with extra fields (`skills`, `experience_range`, `company_rating`, etc.). Supports location/remote/hours_old and optional detailed description fetch. |
-| `stepstone` | Stepstone | Germany/DACH focus | HTML parsing flow. Supports search term, location, distance, and paging. Strong coverage for German and European job markets. |
-| `xing` | Xing | Germany focus | HTML parsing flow. Supports search term, location, and paging. German professional networking platform with job listings. |
+| `naukri` | Naukri | India focus | JSON API flow with extra fields (`skills`, `experience_range`, `company_rating`, etc.). Public API supports `cities`, remote filters, recency, and optional detailed description fetch. |
+| `stepstone` | Stepstone | Germany/DACH focus | HTML parsing flow. Supports search term, city-oriented filtering, and paging. Strong coverage for German and European job markets. |
+| `xing` | Xing | Germany focus | HTML parsing flow. Supports search term, city-oriented filtering, and paging. German professional networking platform with job listings. |
 
 ### Provider Parameter Support Matrix
 
 Legend: `Yes` = directly supported, `Partial` = supported with caveat/provider-specific behavior, `No` = ignored or not implemented.
 
-| Provider | `location` | `country_indeed` | `distance` | `is_remote` | `job_type` | `hours_old` | `easy_apply` | `offset` | `linkedin_fetch_description` |
-|---|---|---|---|---|---|---|---|---|---|
-| LinkedIn | Yes | No (fixed worldwide) | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
-| Indeed | Yes | Yes | Yes | Yes | Yes | Partial (query branch rules) | Partial (query branch rules) | Yes | No |
-| Glassdoor | Yes | Yes | No | Yes | Yes | Yes | Yes | Yes | No |
-| ZipRecruiter | Yes | No (US/CA flow) | No | No | No | No | No | Partial | No |
-| Google Jobs | Yes | No | No | Yes | Yes | Yes | No | Yes | No |
-| Bayt | Partial | No (fixed worldwide) | No | No | No | No | No | Partial | No |
-| Naukri | Yes | No (India focus) | No | Yes | No | Yes | No | Yes | Yes |
-| Stepstone | Yes | No (Germany focus) | Yes | No | No | No | No | Partial | No |
-| Xing | Yes | No (Germany focus) | No | No | No | No | No | Partial | No |
+| Provider | `cities` | `country_indeed` | `is_remote` | `job_type` | `hours_old` | `easy_apply` | `offset` | `linkedin_fetch_description` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| LinkedIn | Yes | No (fixed worldwide) | Yes | Yes | Yes | Yes | Yes | Yes |
+| Indeed | Yes | Yes | Yes | Yes | Partial (query branch rules) | Partial (query branch rules) | Yes | No |
+| Glassdoor | Yes | Yes | Yes | Yes | Yes | Yes | Yes | No |
+| ZipRecruiter | Yes | No (US/CA flow) | No | No | No | No | Partial | No |
+| Google Jobs | Yes | No | Yes | Yes | Yes | No | Yes | No |
+| Bayt | Partial | No (fixed worldwide) | No | No | No | No | Partial | No |
+| Naukri | Yes | No (India focus) | Yes | No | Yes | No | Yes | Yes |
+| Stepstone | Yes | No (Germany focus) | No | No | No | No | Partial | No |
+| Xing | Yes | No (Germany focus) | No | No | No | No | Partial | No |
 
 ### Provider Caveats and Limits
 
@@ -582,7 +623,7 @@ Add or extend tests in `test/`:
 No environment variables are required for basic operation. Optional runtime behaviour:
 
 | Setting | How to configure |
-|---|---|
+| --- | --- |
 | Logging verbosity | Set `verbose` parameter in each tool call (`0`/`1`/`2`) |
 | Proxy support | Pass `proxies` directly into the underlying scraper if extending the server |
 | TLS certificate | Pass `ca_cert` path via the scraper layer for corporate proxies |
@@ -646,30 +687,35 @@ uv build
 
 ## Troubleshooting
 
-**Module or import errors**
+### Module or import errors
+
 ```bash
 uv sync            # reinstall all deps
 python -m jobspy_mcp_server   # confirm the entry point starts cleanly
 ```
 
-**No results returned**
+### No results returned
+
 - Broaden `search_term` (fewer words)
 - Try `indeed` as a single site first
-- Check `location` spelling; for non-US searches set `country_indeed` explicitly
+- Check city spelling in `cities`; for non-US searches set `country_indeed` explicitly
 
-**Rate limiting / HTTP 429**
+### Rate limiting / HTTP 429
+
 - Reduce `results_wanted` (start with 10)
 - Avoid searching LinkedIn for high volumes
 - Add spacing between consecutive searches
 - Use `proxies` for repeated automated searches
 
-**Claude Desktop does not detect tools**
+### Claude Desktop does not detect tools
+
 - Validate the `claude_desktop_config.json` is valid JSON
 - Confirm `cwd` points to the repository root
 - Restart Claude Desktop after config changes
 - Run the server manually once to confirm no startup errors
 
-**`linkedin_fetch_description` is very slow**
+### `linkedin_fetch_description` is very slow
+
 - Only enable this when you need full descriptions; it makes an additional HTTP request per job
 
 ---

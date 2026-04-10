@@ -39,46 +39,52 @@ jobspy-search "<search_term>" [options]
 | Flag                   | Type   | Default      | Description                                                                                                                                    |
 | ---------------------- | ------ | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | `<search_term>`        | string | **required** | Job search keywords (e.g. `"software engineer"`)                                                                                               |
-| `--location`           | string | none         | Location filter (e.g. `"San Francisco, CA"`, `"Remote"`)                                                                                       |
+| `--cities`             | string | none         | Comma-separated city filters (e.g. `"San Francisco,New York"`)                                                                                 |
 | `--sites`              | string | `linkedin`   | Comma-separated job boards (max 3). Valid: `linkedin`, `indeed`, `glassdoor`, `zip_recruiter`, `google`, `bayt`, `naukri`, `stepstone`, `xing` |
 | `--results`            | int    | `10`         | Number of results (1–15)                                                                                                                       |
 | `--job-type`           | string | none         | `fulltime`, `parttime`, `internship`, or `contract`                                                                                            |
 | `--remote`             | flag   | false        | Filter for remote jobs only                                                                                                                    |
 | `--hours-old`          | int    | `24`         | Only jobs posted within last N hours (1–72)                                                                                                    |
-| `--distance`           | int    | `50`         | Search radius in miles (1–100)                                                                                                                 |
 | `--country`            | string | `usa`        | Country for Indeed/Glassdoor searches                                                                                                          |
 | `--fetch-descriptions` | flag   | false        | Fetch full descriptions from LinkedIn/Naukri (slower)                                                                                          |
+| `--preferences-file`   | string | auto         | Optional path to a resume preferences YAML file                                                                                                |
 
 ### Examples
 
 **Search for Python developer jobs in NYC:**
 
 ```bash
-jobspy-search "python developer" --location "New York, NY" --sites linkedin,indeed --results 5
+jobspy-search "python developer" --cities "New York" --sites "linkedin,indeed" --results 5
 ```
 
 **Find remote data science roles posted in last 48 hours:**
 
 ```bash
-jobspy-search "data scientist" --remote --hours-old 48 --sites indeed,glassdoor
+jobspy-search "data scientist" --remote --hours-old 48 --sites "indeed,glassdoor"
 ```
 
 **Search for jobs in India on Naukri:**
 
 ```bash
-jobspy-search "machine learning engineer" --location "Bangalore" --sites naukri,linkedin --country india
+jobspy-search "machine learning engineer" --cities "Bangalore" --sites "naukri,linkedin" --country "india"
 ```
 
 **Find contract jobs in Germany:**
 
 ```bash
-jobspy-search "software engineer" --location "Berlin" --sites stepstone,xing --job-type contract
+jobspy-search "software engineer" --cities "Berlin" --sites "stepstone,xing" --job-type "contract"
+```
+
+**Pipeline smoke test (OpenClaw/developer integration):**
+
+```bash
+jobspy-search "software engineer" --cities "Berlin" --sites "stepstone,xing" --job-type "contract" --results 1
 ```
 
 **Quick broad search across multiple boards:**
 
 ```bash
-jobspy-search "product manager" --sites indeed,linkedin,glassdoor --results 10
+jobspy-search "product manager" --sites "indeed,linkedin,glassdoor" --results 10
 ```
 
 ## Method B: HTTP Server (web_fetch tool) — Advanced
@@ -100,7 +106,7 @@ MCP tool calls are sent as JSON-RPC messages. Example using curl:
 ```bash
 curl -X POST http://127.0.0.1:8765/messages \
   -H "Content-Type: application/json" \
-  -d '{"jsonrpc":"2.0","method":"tools/call","params":{"name":"scrape_jobs_tool","arguments":{"search_term":"software engineer","location":"NYC","site_name":["linkedin"],"results_wanted":5}},"id":1}'
+  -d '{"jsonrpc":"2.0","method":"tools/call","params":{"name":"scrape_jobs_tool","arguments":{"search_term":"software engineer","cities":["New York"],"site_name":["linkedin"],"results_wanted":5}},"id":1}'
 ```
 
 ## Available MCP Tools (HTTP mode)
@@ -108,9 +114,11 @@ curl -X POST http://127.0.0.1:8765/messages \
 When running as an HTTP server, these MCP tools are available:
 
 1. **`scrape_jobs_tool`** — Main job search tool (parameters same as CLI flags above)
-2. **`get_supported_countries`** — Returns all supported country identifiers
-3. **`get_supported_sites`** — Returns all 9 job boards with descriptions
-4. **`get_job_search_tips`** — Returns search optimization guide
+2. **`get_supported_countries`** — Returns a JSON envelope with supported country identifiers
+3. **`get_supported_sites`** — Returns a JSON envelope with all 9 job boards and usage guidance
+4. **`get_job_search_tips`** — Returns a JSON envelope with search optimization guidance
+
+For the full canonical API contract, see `docs/API_Integration.md` in the repository.
 
 ## Tips
 

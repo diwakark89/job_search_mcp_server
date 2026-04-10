@@ -26,6 +26,9 @@ from jobspy_mcp_server.jobspy_scrapers.util import (
 from jobspy_mcp_server.jobspy_scrapers.ziprecruiter import ZipRecruiter
 
 
+core_log = create_logger("Core")
+
+
 def scrape_jobs(
     site_name: str | list[str] | Site | list[Site] | None = None,
     search_term: str | None = None,
@@ -113,7 +116,10 @@ def scrape_jobs(
     # Otherwise, create a single ScraperInput with no location
     cities_to_search = cities if cities else [None]
     
-    def create_scraper_input_for_city(city: str | None) -> ScraperInput:
+    def create_scraper_input_for_city(
+        city: str | None,
+        city_results_wanted: int,
+    ) -> ScraperInput:
         """Create a ScraperInput for a specific city (or no city filter if city is None)"""
         return ScraperInput(
             site_type=get_site_type(),
@@ -127,7 +133,7 @@ def scrape_jobs(
             easy_apply=easy_apply,
             description_format=description_format,
             linkedin_fetch_description=linkedin_fetch_description,
-            results_wanted=results_wanted,
+            results_wanted=city_results_wanted,
             linkedin_company_ids=linkedin_company_ids,
             offset=offset,
             hours_old=hours_old,
@@ -145,10 +151,13 @@ def scrape_jobs(
 
     # Aggregate results from all cities
     all_jobs_by_site = {}
+    site_errors: list[dict[str, str | None]] = []
+    remaining_results = max(0, results_wanted)
     
     for city in cities_to_search:
-        scraper_input = create_scraper_input_for_city(city)
-        site_to_jobs_dict = {}
+        if remaining_results <= 0:
+            break
+        scraper_input = create_scraper_input_for_city(city, remaining_results)
 
         with ThreadPoolExecutor() as executor:
             future_to_site = {
@@ -156,10 +165,32 @@ def scrape_jobs(
             }
 
             for future in as_completed(future_to_site):
-                site_value, scraped_data = future.result()
+                site = future_to_site[future]
+                try:
+                    site_value, scraped_data = future.result()
+                except Exception as exc:
+                    error_text = str(exc)
+                    site_errors.append(
+                        {
+                            "site": site.value,
+                            "city": city,
+                            "message": error_text,
+                        }
+                    )
+                    core_log.error(
+                        "Failed scraping site=%s city=%s: %s",
+                        site.value,
+                        city,
+                        error_text,
+                    )
+                    continue
                 if site_value not in all_jobs_by_site:
                     all_jobs_by_site[site_value] = []
-                all_jobs_by_site[site_value].extend(scraped_data.jobs)
+                if remaining_results <= 0:
+                    continue
+                jobs_to_add = scraped_data.jobs[:remaining_results]
+                all_jobs_by_site[site_value].extend(jobs_to_add)
+                remaining_results -= len(jobs_to_add)
 
     # Convert aggregated results to DataFrame format
     jobs_dfs: list[pd.DataFrame] = []
@@ -243,8 +274,12 @@ def scrape_jobs(
         jobs_df = jobs_df[desired_order]
 
         # Step 4: Sort the DataFrame as required
-        return jobs_df.sort_values(
+        jobs_df = jobs_df.sort_values(
             by=["site", "date_posted"], ascending=[True, False]
         ).reset_index(drop=True)
+        jobs_df.attrs["site_errors"] = site_errors
+        return jobs_df
     else:
-        return pd.DataFrame()
+        jobs_df = pd.DataFrame()
+        jobs_df.attrs["site_errors"] = site_errors
+        return jobs_df

@@ -155,6 +155,7 @@ class ZipRecruiter(Scraper):
         comp_max = int(job["compensation_max"]) if "compensation_max" in job else None
         comp_currency = job.get("compensation_currency")
         description_full, job_url_direct = self._get_descr(job_url)
+        description_source = "detail_page" if description_full else ("listing_api" if description else None)
 
         return JobPost(
             id=f'zr-{job["listing_key"]}',
@@ -171,6 +172,7 @@ class ZipRecruiter(Scraper):
             date_posted=date_posted,
             job_url=job_url,
             description=description_full if description_full else description,
+            description_source=description_source,
             emails=extract_emails_from_text(description) if description else None,
             job_url_direct=job_url_direct,
             listing_type=listing_type,

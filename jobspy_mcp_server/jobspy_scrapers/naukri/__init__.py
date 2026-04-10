@@ -172,6 +172,7 @@ class Naukri(Scraper):
         description = raw_description
         if description and self.scraper_input.description_format == DescriptionFormat.MARKDOWN:
             description = markdown_converter(description)
+        description_source = "detail_page" if full_descr and description else None
 
         is_remote = is_job_remote(title, description or "", location)
         company_logo = job.get("logoPathV3") or job.get("logoPath")
@@ -198,6 +199,7 @@ class Naukri(Scraper):
             job_type=job_type,
             company_industry=company_industry,
             description=description,
+            description_source=description_source,
             emails=extract_emails_from_text(description or ""),
             company_logo=company_logo,
             skills=skills,

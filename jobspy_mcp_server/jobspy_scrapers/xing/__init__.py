@@ -12,11 +12,12 @@ from jobspy_mcp_server.jobspy_scrapers.model import (
     Site,
     JobPost,
     JobResponse,
+    DescriptionFormat,
 )
 from jobspy_mcp_server.jobspy_scrapers.xing.constant import headers
 from jobspy_mcp_server.jobspy_scrapers.xing.util import parse_location
 from jobspy_mcp_server.jobspy_scrapers.exception import XingException
-from jobspy_mcp_server.jobspy_scrapers.util import create_logger, create_session
+from jobspy_mcp_server.jobspy_scrapers.util import create_logger, create_session, markdown_converter, plain_converter
 
 log = create_logger("Xing")
 
@@ -135,6 +136,10 @@ class XingScraper(Scraper):
         location_obj = parse_location(location_text)
 
         job_id = f"xing-{abs(hash(job_url))}"
+        description = None
+        if self.scraper_input and self.scraper_input.linkedin_fetch_description:
+            description = self._fetch_job_description(job_url)
+        description_source = "detail_page" if description else None
 
         return JobPost(
             id=job_id,
@@ -142,6 +147,8 @@ class XingScraper(Scraper):
             company_name=company_name,
             location=location_obj,
             job_url=job_url,
+            description=description,
+            description_source=description_source,
         )
 
     def _extract_job_url(self, job: BeautifulSoup) -> str | None:
@@ -153,3 +160,29 @@ class XingScraper(Scraper):
                 return href
             return self.base_url + href
         return None
+
+    def _fetch_job_description(self, job_url: str) -> str | None:
+        try:
+            response = self.session.get(job_url, timeout=10)
+            if response.status_code not in range(200, 400):
+                return None
+            soup = BeautifulSoup(response.text, "html.parser")
+            candidates = [
+                soup.find("div", attrs={"data-testid": "job-description"}),
+                soup.find("section", class_=lambda c: c and "description" in c.lower() if c else False),
+                soup.find("div", class_=lambda c: c and "description" in c.lower() if c else False),
+                soup.find("article", class_=lambda c: c and "description" in c.lower() if c else False),
+            ]
+            description_node = next((node for node in candidates if node), None)
+            if not description_node:
+                return None
+
+            html_text = str(description_node)
+            if self.scraper_input.description_format == DescriptionFormat.MARKDOWN:
+                return markdown_converter(html_text)
+            if self.scraper_input.description_format == DescriptionFormat.PLAIN:
+                return plain_converter(html_text)
+            return html_text
+        except Exception as e:
+            log.error(f"Xing: Error fetching description from detail page: {str(e)}")
+            return None

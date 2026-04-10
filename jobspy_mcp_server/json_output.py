@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import uuid
 from datetime import datetime, timezone
-from typing import TypedDict
+from typing import Any, TypedDict
 from urllib.parse import parse_qs, urlparse
 
 import pandas as pd
+
+from jobspy_mcp_server.jobspy_scrapers.model import normalize_description_source
 
 
 class NormalizedJob(TypedDict):
@@ -16,12 +19,18 @@ class NormalizedJob(TypedDict):
     company_name: str | None
     role_title: str | None
     description: str | None
+    description_source: str | None
     job_url: str | None
     location: str | None
     language: str
     source_platform: str | None
     scraped_at: str
     content_hash: str
+
+
+class ErrorDetail(TypedDict):
+    code: str
+    message: str
 
 
 _COMMON_QUERY_PARAM_KEYS = (
@@ -75,6 +84,60 @@ _SITE_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
 }
 
 
+def build_jobs_success_envelope(
+    jobs: list[dict[str, Any]],
+    *,
+    site_errors: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    payload: dict[str, Any] = {"ok": True, "jobs": jobs, "error": None}
+    if site_errors:
+        payload["site_errors"] = site_errors
+        payload["site_error_summary"] = _build_site_error_summary(site_errors)
+    return payload
+
+
+def _build_site_error_summary(site_errors: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    grouped: dict[tuple[str, str], dict[str, Any]] = {}
+    for item in site_errors:
+        site = str(item.get("site") or "unknown")
+        message = str(item.get("message") or "unknown error")
+        city = item.get("city")
+        key = (site, message)
+        if key not in grouped:
+            grouped[key] = {
+                "site": site,
+                "message": message,
+                "count": 0,
+                "cities": [],
+            }
+        grouped[key]["count"] += 1
+        if city and city not in grouped[key]["cities"]:
+            grouped[key]["cities"].append(city)
+
+    summary = list(grouped.values())
+    summary.sort(key=lambda entry: (entry["site"], -entry["count"]))
+    return summary
+
+
+def build_data_success_envelope(**data: Any) -> dict[str, Any]:
+    payload: dict[str, Any] = {"ok": True, "error": None}
+    payload.update(data)
+    return payload
+
+
+def build_error_envelope(code: str, message: str, **data: Any) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "ok": False,
+        "error": {"code": code, "message": message},
+    }
+    payload.update(data)
+    return payload
+
+
+def serialize_json_payload(payload: Any, *, indent: int | None = None) -> str:
+    return json.dumps(payload, indent=indent, default=str)
+
+
 def build_jobs_json_payload(jobs_df: pd.DataFrame, scraped_at: datetime | None = None) -> list[NormalizedJob]:
     """Convert a JobSpy DataFrame into the strict normalized JSON schema."""
     timestamp = (scraped_at or datetime.now(timezone.utc)).isoformat()
@@ -87,6 +150,7 @@ def build_jobs_json_payload(jobs_df: pd.DataFrame, scraped_at: datetime | None =
         role_title = _optional_text(job.get("title"))
         location = _optional_text(job.get("location"))
         description = _optional_text(job.get("description"))
+        description_source = normalize_description_source(job.get("description_source"))
 
         normalized_jobs.append(
             {
@@ -95,6 +159,7 @@ def build_jobs_json_payload(jobs_df: pd.DataFrame, scraped_at: datetime | None =
                 "company_name": company_name,
                 "role_title": role_title,
                 "description": description,
+                "description_source": description_source,
                 "job_url": job_url,
                 "location": location,
                 "language": "English",

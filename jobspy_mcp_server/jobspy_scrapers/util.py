@@ -345,6 +345,7 @@ desired_order = [
     "listing_type",
     "emails",
     "description",
+    "description_source",
     "company_industry",
     "company_url",
     "company_logo",

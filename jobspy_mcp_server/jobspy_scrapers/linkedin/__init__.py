@@ -224,6 +224,7 @@ class LinkedIn(Scraper):
         if full_descr:
             job_details = self._get_job_details(job_id)
             description = job_details.get("description")
+        description_source = "detail_page" if description else None
         is_remote = is_job_remote(title, description, location)
 
         return JobPost(
@@ -240,6 +241,7 @@ class LinkedIn(Scraper):
             job_level=job_details.get("job_level", "").lower(),
             company_industry=job_details.get("company_industry"),
             description=job_details.get("description"),
+            description_source=description_source,
             job_url_direct=job_details.get("job_url_direct"),
             emails=extract_emails_from_text(description),
             company_logo=job_details.get("company_logo"),

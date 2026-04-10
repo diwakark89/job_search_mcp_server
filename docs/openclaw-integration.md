@@ -59,10 +59,16 @@ This is the **recommended** approach. OpenClaw's agent calls the `jobspy-search`
 ### Step 1 — Verify the CLI works
 
 ```bash
-jobspy-search "software engineer" --location "New York" --sites linkedin --results 3
+jobspy-search "software engineer" --cities "New York" --sites "linkedin" --results 3
 ```
 
 You should see a JSON envelope printed to stdout with `ok`, `jobs`, and `error` fields.
+
+For OpenClaw and CI/CD integration validation, use this minimal pipeline smoke test:
+
+```bash
+jobspy-search "software engineer" --cities "Berlin" --sites "stepstone,xing" --job-type "contract" --results 1
+```
 
 ### Step 2 — Install the OpenClaw Skill
 
@@ -208,19 +214,17 @@ Both transports expose the same 4 MCP tools described below.
 
 | Parameter | Type | Required | Default | Range | Description |
 |-----------|------|----------|---------|-------|-------------|
-| `search_term` | string | **Yes** | — | — | Job search keywords |
-| `location` | string | No | `null` | — | Location filter (city/state/country) |
-| `site_name` | list[string] | No | `["linkedin"]` | Max 3 | Job boards to search |
-| `results_wanted` | int | No | `10` | 1–15 | Number of results |
+| `search_term` | string | No | preference-derived | required if no preferred role exists | Job search keywords |
+| `cities` | list[string] | No | preference-derived | Max 5 | City filters |
+| `site_name` | list[string] | No | `["linkedin"]` | Max 5 | Job boards to search |
+| `results_wanted` | int | No | `1` | 1–15 | Number of results |
 | `job_type` | string | No | `null` | — | `fulltime`, `parttime`, `internship`, `contract` |
-| `is_remote` | bool | No | `false` | — | Remote jobs only |
+| `is_remote` | bool | No | preference-derived | — | Remote jobs only |
 | `hours_old` | int | No | `24` | 1–72 | Max posting age in hours |
-| `distance` | int | No | `50` | 1–100 | Search radius in miles |
 | `easy_apply` | bool | No | `false` | — | Easy apply filter |
-| `country_indeed` | string | No | `"usa"` | — | Country for Indeed/Glassdoor |
+| `country_indeed` | string | No | preference-derived | — | Country for Indeed/Glassdoor |
 | `linkedin_fetch_description` | bool | No | `false` | — | Fetch full descriptions (slower) |
 | `offset` | int | No | `0` | 0–1000 | Pagination offset |
-| `verbose` | int | No | `1` | 0–2 | Logging verbosity |
 
 **Valid `site_name` values:** `linkedin`, `indeed`, `glassdoor`, `zip_recruiter`, `google`, `bayt`, `naukri`, `stepstone`, `xing`
 
@@ -234,7 +238,7 @@ Both transports expose the same 4 MCP tools described below.
     "name": "scrape_jobs_tool",
     "arguments": {
       "search_term": "software engineer",
-      "location": "San Francisco, CA",
+      "cities": ["San Francisco"],
       "site_name": ["linkedin", "indeed"],
       "results_wanted": 5,
       "is_remote": false
@@ -246,21 +250,23 @@ Both transports expose the same 4 MCP tools described below.
 
 ### 2. `get_supported_countries`
 
-**Description:** Returns all supported country identifiers for the `country_indeed` parameter.
+**Description:** Returns a JSON envelope with supported country aliases and provider routing metadata for the `country_indeed` parameter.
 
 **Parameters:** None.
 
 ### 3. `get_supported_sites`
 
-**Description:** Returns all 9 supported job boards with descriptions and usage tips.
+**Description:** Returns a JSON envelope with all 9 supported job boards and usage tips.
 
 **Parameters:** None.
 
 ### 4. `get_job_search_tips`
 
-**Description:** Returns a comprehensive guide with search optimization strategies, site selection advice, performance tips, and troubleshooting.
+**Description:** Returns a JSON envelope with structured search optimization, filtering, and troubleshooting guidance.
 
 **Parameters:** None.
+
+For the authoritative contract and response examples, see [API_Integration.md](API_Integration.md).
 
 ---
 

@@ -4,7 +4,7 @@ from abc import ABC, abstractmethod
 from typing import Optional
 from datetime import date
 from enum import Enum
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 
 class JobType(Enum):
@@ -236,6 +236,44 @@ class DescriptionFormat(Enum):
     HTML = "html"
     PLAIN = "plain"
 
+
+class DescriptionSource(Enum):
+    LISTING_API = "listing_api"
+    DETAIL_PAGE = "detail_page"
+
+
+_DESCRIPTION_SOURCE_ALIASES: dict[str, DescriptionSource] = {
+    "listing": DescriptionSource.LISTING_API,
+    "listing_api": DescriptionSource.LISTING_API,
+    "listingapi": DescriptionSource.LISTING_API,
+    "listing_page": DescriptionSource.LISTING_API,
+    "api": DescriptionSource.LISTING_API,
+    "detail": DescriptionSource.DETAIL_PAGE,
+    "detail_page": DescriptionSource.DETAIL_PAGE,
+    "detailpage": DescriptionSource.DETAIL_PAGE,
+    "details": DescriptionSource.DETAIL_PAGE,
+    "job_page": DescriptionSource.DETAIL_PAGE,
+}
+
+
+def normalize_description_source(value: DescriptionSource | str | None) -> str | None:
+    """Normalize free-form description source values to a strict canonical set."""
+    if value is None:
+        return None
+
+    if isinstance(value, DescriptionSource):
+        return value.value
+
+    normalized = str(value).strip().lower().replace("-", "_").replace(" ", "_")
+    if not normalized:
+        return None
+
+    canonical = _DESCRIPTION_SOURCE_ALIASES.get(normalized)
+    if canonical is not None:
+        return canonical.value
+
+    return normalized if normalized in DescriptionSource._value2member_map_ else None
+
 class JobPost(BaseModel):
     id: str | None = None
     title: str
@@ -245,6 +283,7 @@ class JobPost(BaseModel):
     location: Optional[Location] = None
 
     description: str | None = None
+    description_source: str | None = None
     company_url: str | None = None
     company_url_direct: str | None = None
 
@@ -271,6 +310,11 @@ class JobPost(BaseModel):
 
     # LinkedIn only atm
     job_function: str | None = None
+
+    @field_validator("description_source", mode="before")
+    @classmethod
+    def _normalize_description_source(cls, value: DescriptionSource | str | None) -> str | None:
+        return normalize_description_source(value)
 
     # Naukri specific
     skills: list[str] | None = None  #from tagsAndSkills
