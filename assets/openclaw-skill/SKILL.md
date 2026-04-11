@@ -118,7 +118,67 @@ When running as an HTTP server, these MCP tools are available:
 3. **`get_supported_sites`** — Returns a JSON envelope with all 9 job boards and usage guidance
 4. **`get_job_search_tips`** — Returns a JSON envelope with search optimization guidance
 
-For the full canonical API contract, see `docs/API_Integration.md` in the repository.
+## API Reference
+
+All MCP tools and the CLI return structured JSON envelopes. Below is a summary of the response contract. For the full canonical specification, see [`references/API_Integration.md`](./references/API_Integration.md).
+
+### Response Format
+
+A successful search returns:
+
+```json
+{
+  "ok": true,
+  "jobs": [
+    {
+      "id": "550e8400-e29b-41d4-a716-446655440000",
+      "external_id": "linkedin_1234567890",
+      "company_name": "Acme Corp",
+      "role_title": "Software Engineer",
+      "description": "Job description text...",
+      "job_url": "https://www.linkedin.com/jobs/view/1234567890",
+      "location": "San Francisco, CA",
+      "source_platform": "linkedin",
+      "scraped_at": "2026-04-09T12:00:00+00:00",
+      "content_hash": "3af6df4f..."
+    }
+  ],
+  "error": null
+}
+```
+
+Helper tools (`get_supported_countries`, `get_supported_sites`, `get_job_search_tips`) use the same `ok` / `error` fields with tool-specific data keys (e.g. `sites`, `countries`, `tips`).
+
+### Error Handling
+
+When a request fails, the envelope signals the error clearly:
+
+```json
+{
+  "ok": false,
+  "jobs": [],
+  "error": {
+    "code": "validation_error",
+    "message": "search_term is required when no preferred roles are configured."
+  }
+}
+```
+
+Always check `ok` before consuming `jobs`. The `error.code` field indicates the error category (`validation_error`, `runtime_error`, etc.) and `error.message` provides a human-readable explanation.
+
+### Description Source Values
+
+The `jobs[].description_source` field tells you how the description was obtained:
+
+| Value         | Meaning                                    | Confidence |
+| ------------- | ------------------------------------------ | ---------- |
+| `detail_page` | Fetched from the dedicated job detail page | Highest    |
+| `listing_api` | Came from the listing/search API payload   | Medium     |
+| `null`        | No usable description text was extracted   | Lowest     |
+
+Prefer `detail_page` descriptions when available. Unknown or non-canonical values are normalized to `null`.
+
+> **Full API contract:** [`docs/API_Integration.md`](../../docs/API_Integration.md) — includes all MCP tool parameters, CLI flags, server bootstrap options, and migration notes.
 
 ## Tips
 
