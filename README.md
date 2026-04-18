@@ -14,7 +14,7 @@ The scraper implementation is vendored directly in this repository; no external 
 
 - **4 MCP tools** — `scrape_jobs_tool`, `get_supported_countries`, `get_supported_sites`, `get_job_search_tips`
 - **9 job boards** — LinkedIn, Indeed, Glassdoor, ZipRecruiter, Google Jobs, Bayt (Middle East), Naukri (India), Stepstone (Germany/DACH), Xing (Germany)
-- **Normalized dedup-safe output** — `id`, `external_id`, `company_name`, `role_title`, `description`, `job_url`, `location`, `language`, `source_platform`, `scraped_at`, `content_hash`
+- **Normalized output schema** — `id`, `company_name`, `role_title`, `description`, `description_source`, `job_type`, `job_url`, `location`, `work_mode`, `language`, `source_platform`, `scraped_at`, `content_hash`
 - **Schema-stable JSON output** — all public tool-style APIs return JSON envelopes for consistent client parsing
 - **Advanced filtering** — job type, remote-only, posting age, city-specific, easy apply, pagination offset
 - **Progress reporting** — real-time progress updates via MCP context
@@ -183,7 +183,7 @@ Set these parameters in the Inspector form:
 > **Important:** LinkedIn listings do not include job descriptions by default.
 > Set `linkedin_fetch_description` to `true` to fetch the full description for each job.
 > This makes one extra HTTP request per job, so it is slower.
-> If you leave it `false` (the default), the `description` field will be `null` for
+> If you set it `false`, the `description` field will be `null` for
 > LinkedIn results. This does not affect other sites like Indeed or Glassdoor,
 > which include descriptions automatically.
 
@@ -195,12 +195,14 @@ The response will be a JSON envelope like:
   "jobs": [
     {
       "id": "550e8400-e29b-41d4-a716-446655440000",
-      "external_id": "linkedin_1234567890",
       "company_name": "Acme Corp",
       "role_title": "Android Engineer",
       "description": "...",
+      "description_source": "detail_page",
+      "job_type": "fulltime",
       "job_url": "https://www.linkedin.com/jobs/view/1234567890",
       "location": "San Francisco, CA",
+      "work_mode": "hybrid",
       "language": "English",
       "source_platform": "linkedin",
       "scraped_at": "2026-04-03T09:00:00.000000+00:00",
@@ -419,8 +421,8 @@ Returns a JSON envelope with stable top-level keys: `ok`, `jobs`, and `error`.
 - Empty results: `ok=true`, `jobs=[]`, `error=null`
 - Validation/runtime failure: `ok=false`, `jobs=[]`, `error={"code":"...","message":"..."}`
 
-Each job object contains only: `id` (UUID), `external_id` (extracted from the URL when
-available), `company_name`, `role_title`, `description`, `job_url`, `location`, `language`,
+Each job object contains only: `id` (UUID), `company_name`, `role_title`, `description`,
+`description_source`, `job_type`, `job_url`, `location`, `work_mode`, `language`,
 `source_platform`, `scraped_at`, and `content_hash` where
 `content_hash = SHA256(title + company + location)` after normalization.
 
@@ -437,13 +439,14 @@ Search for jobs across multiple job boards.
 | `search_term` | string | **required** | Main search keyword(s), for example `"python developer"`. |
 | `cities` | list[string] | `[]` | List of cities to search (e.g., `["Munich", "Berlin", "Frankfurt"]`). If specified, search is limited to these cities only. Leave empty for no city filter. |
 | `site_name` | list[string] | `["linkedin"]` | Supported values: `linkedin`, `indeed`, `glassdoor`, `zip_recruiter`, `google`, `bayt`, `naukri`, `stepstone`, `xing`. Minimum 1 and maximum 5 sites per request. |
-| `results_wanted` | int | `1` | Desired result count. Guardrailed to 1-15 and treated as a global extraction budget per request (not per city) when city fan-out is used. |
+| `results_wanted` | int | `1` | Per-site desired result count. Guardrailed to 1-15 and treated as a per-site extraction cap when city fan-out is used. |
 | `job_type` | string | `null` | Supported values come from the internal `JobType` enum: `fulltime`, `parttime`, `internship`, `contract`, `temporary`, `other` and more aliases. |
+| `work_mode` | string | `null` | Supported values: `remote`, `hybrid`, `on-site`. |
 | `is_remote` | bool | preference-derived | Enables remote-only filtering where supported. If omitted, runtime preference defaults are applied. |
 | `hours_old` | int | `24` | Filters by posting age where supported. Guardrailed to 1-72. |
 | `easy_apply` | bool | `false` | Easy-apply filter where supported. |
 | `country_indeed` | string | `"usa"` | Country enum selector. Primarily used by Indeed and Glassdoor. |
-| `linkedin_fetch_description` | bool | `false` | Enables per-job detail fetch on LinkedIn and Naukri (slower). |
+| `linkedin_fetch_description` | bool | `true` | Enables per-job detail fetch on LinkedIn and Naukri (slower). |
 | `offset` | int | `0` | Pagination offset. Behavior varies by provider and is also applied in the final combined DataFrame. |
 | `verbose` | int | `1` | Logging level: `0` errors, `1` warnings, `2` info. |
 
@@ -451,7 +454,7 @@ Parameter notes:
 
 - `site_name` is validated against a fixed allow-list in the server. Any invalid value returns an error.
 - `site_name` supports up to 5 values per request.
-- `results_wanted` is a global request budget across city fan-out. Example: `results_wanted=1` returns at most one extracted job even when multiple default cities are configured.
+- `results_wanted` is a per-site request cap across city fan-out. Example: `results_wanted=1` targets up to one extracted job per selected site.
 - `country_indeed` accepts aliases like `usa`, `us`, `united states`. Use `get_supported_countries` for the complete list.
 - `linkedin_fetch_description=true` increases runtime because it triggers additional page/API fetches.
 

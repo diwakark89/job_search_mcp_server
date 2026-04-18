@@ -283,8 +283,8 @@ def extract_job_type(description: str):
         return []
 
     keywords = {
-        JobType.FULL_TIME: r"full\s?time",
-        JobType.PART_TIME: r"part\s?time",
+        JobType.FULL_TIME: r"full[\s-]?time",
+        JobType.PART_TIME: r"part[\s-]?time",
         JobType.INTERNSHIP: r"internship",
         JobType.CONTRACT: r"contract",
     }
@@ -295,6 +295,74 @@ def extract_job_type(description: str):
             listing_types.append(key)
 
     return listing_types if listing_types else None
+
+
+def normalize_job_type_value(value: str | None) -> str | None:
+    """Normalize free-form job type values to canonical API values."""
+    if not value:
+        return None
+
+    raw_value = str(value).strip().lower()
+    tokens = [token.strip() for token in re.split(r"[,|/]", raw_value) if token.strip()]
+    if not tokens:
+        return None
+
+    canonical_map = {
+        "fulltime": "fulltime",
+        "parttime": "parttime",
+        "internship": "internship",
+        "contract": "contract",
+        "contractor": "contract",
+    }
+    for token in tokens:
+        normalized = token.replace("_", "").replace("-", "").replace(" ", "")
+        mapped = canonical_map.get(normalized)
+        if mapped is not None:
+            return mapped
+    return None
+
+
+def infer_work_mode(*, work_from_home_type: str | None, is_remote: bool | None, title: str | None, description: str | None, location: str | None) -> str | None:
+    """Infer canonical work mode from available signals."""
+    for raw in (work_from_home_type, title, description, location):
+        candidate = normalize_work_mode(raw)
+        if candidate is not None:
+            return candidate
+    if is_remote is True:
+        return "remote"
+    return None
+
+
+def normalize_work_mode(value: str | None) -> str | None:
+    if value is None:
+        return None
+
+    text = str(value).strip().lower()
+    if not text:
+        return None
+
+    if re.search(r"\bhybrid\b", text, re.IGNORECASE):
+        return "hybrid"
+
+    remote_pattern = re.compile(
+        r"\b(remote|remotely|work from home|wfh)\b",
+        re.IGNORECASE,
+    )
+    onsite_pattern = re.compile(
+        r"\b(on-site|onsite|on site|office|in-office|work from office)\b",
+        re.IGNORECASE,
+    )
+
+    has_remote = remote_pattern.search(text) is not None
+    has_onsite = onsite_pattern.search(text) is not None
+
+    if has_remote and has_onsite:
+        return "hybrid"
+    if has_remote:
+        return "remote"
+    if has_onsite:
+        return "on-site"
+    return None
 
 
 def map_str_to_site(site_name: str) -> Site:
@@ -340,6 +408,7 @@ desired_order = [
     "max_amount",
     "currency",
     "is_remote",
+    "work_mode",
     "job_level",
     "job_function",
     "listing_type",

@@ -37,12 +37,13 @@ Notes:
   "jobs": [
     {
       "id": "550e8400-e29b-41d4-a716-446655440000",
-      "external_id": "linkedin_1234567890",
       "company_name": "Acme Corp",
       "role_title": "Software Engineer",
       "description": "Job description text...",
+      "job_type": "fulltime",
       "job_url": "https://www.linkedin.com/jobs/view/1234567890",
       "location": "San Francisco, CA",
+      "work_mode": "hybrid",
       "language": "English",
       "source_platform": "linkedin",
       "scraped_at": "2026-04-09T12:00:00+00:00",

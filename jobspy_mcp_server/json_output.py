@@ -6,22 +6,27 @@ import re
 import uuid
 from datetime import datetime, timezone
 from typing import Any, TypedDict
-from urllib.parse import parse_qs, urlparse
 
 import pandas as pd
 
 from jobspy_mcp_server.jobspy_scrapers.model import normalize_description_source
+from jobspy_mcp_server.jobspy_scrapers.util import (
+    extract_job_type,
+    normalize_job_type_value,
+    normalize_work_mode,
+)
 
 
 class NormalizedJob(TypedDict):
     id: str
-    external_id: str | None
     company_name: str | None
     role_title: str | None
     description: str | None
     description_source: str | None
+    job_type: str | None
     job_url: str | None
     location: str | None
+    work_mode: str | None
     language: str
     source_platform: str | None
     scraped_at: str
@@ -31,57 +36,6 @@ class NormalizedJob(TypedDict):
 class ErrorDetail(TypedDict):
     code: str
     message: str
-
-
-_COMMON_QUERY_PARAM_KEYS = (
-    "currentJobId",
-    "jk",
-    "vjk",
-    "jl",
-    "jobid",
-    "job_id",
-    "htidocid",
-    "listing_key",
-    "lvk",
-)
-
-_NUMERIC_TRAILING_SEGMENT_PATTERN = re.compile(
-    r"[-/](?P<value>\d{5,})(?:[/?#]|$)",
-    re.IGNORECASE,
-)
-
-_SITE_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
-    "linkedin": (
-        re.compile(r"/jobs/view/(?P<value>[^/?#]+)", re.IGNORECASE),
-        re.compile(r"[?&]currentJobId=(?P<value>[^&#]+)", re.IGNORECASE),
-    ),
-    "indeed": (
-        re.compile(r"/job/(?P<value>[^/?#]+)", re.IGNORECASE),
-        re.compile(r"/viewjob/(?P<value>[^/?#]+)", re.IGNORECASE),
-        re.compile(r"[?&]jk=(?P<value>[^&#]+)", re.IGNORECASE),
-    ),
-    "glassdoor": (
-        re.compile(r"[?&]jl=(?P<value>[^&#]+)", re.IGNORECASE),
-    ),
-    "zip_recruiter": (
-        re.compile(r"[?&]lvk=(?P<value>[^&#]+)", re.IGNORECASE),
-    ),
-    "google": (
-        re.compile(r"[?&]htidocid=(?P<value>[^&#]+)", re.IGNORECASE),
-    ),
-    "naukri": (
-        _NUMERIC_TRAILING_SEGMENT_PATTERN,
-    ),
-    "stepstone": (
-        re.compile(r"-(?P<value>\d{5,})(?:-[^/?#]+)?(?:\.html)?(?:[/?#]|$)", re.IGNORECASE),
-    ),
-    "xing": (
-        re.compile(r"/jobs/.+?-(?P<value>\d{5,})(?:[/?#]|$)", re.IGNORECASE),
-    ),
-    "bayt": (
-        _NUMERIC_TRAILING_SEGMENT_PATTERN,
-    ),
-}
 
 
 def build_jobs_success_envelope(
@@ -151,17 +105,25 @@ def build_jobs_json_payload(jobs_df: pd.DataFrame, scraped_at: datetime | None =
         location = _optional_text(job.get("location"))
         description = _optional_text(job.get("description"))
         description_source = normalize_description_source(job.get("description_source"))
+        job_type = _normalize_job_type_output(job.get("job_type"), description)
+        work_mode = _normalize_work_mode_output(
+            explicit_work_mode=job.get("work_mode"),
+            description=description,
+            role_title=role_title,
+            location=location,
+        )
 
         normalized_jobs.append(
             {
                 "id": str(uuid.uuid4()),
-                "external_id": _build_external_id(source_platform, job_url),
                 "company_name": company_name,
                 "role_title": role_title,
                 "description": description,
                 "description_source": description_source,
+                "job_type": job_type,
                 "job_url": job_url,
                 "location": location,
+                "work_mode": work_mode,
                 "language": "English",
                 "source_platform": source_platform,
                 "scraped_at": timestamp,
@@ -170,39 +132,6 @@ def build_jobs_json_payload(jobs_df: pd.DataFrame, scraped_at: datetime | None =
         )
 
     return normalized_jobs
-
-
-def _build_external_id(source_platform: str | None, job_url: str | None) -> str | None:
-    if not source_platform or not job_url:
-        return None
-
-    extracted_value = _extract_external_value(source_platform, job_url)
-    if not extracted_value:
-        return None
-    return f"{source_platform}_{extracted_value}"
-
-
-def _extract_external_value(source_platform: str, job_url: str) -> str | None:
-    patterns = _SITE_PATTERNS.get(source_platform, ())
-    for pattern in patterns:
-        match = pattern.search(job_url)
-        if match:
-            return _normalize_external_value(match.group("value"))
-
-    parsed_url = urlparse(job_url)
-    query_values = parse_qs(parsed_url.query)
-    for key in _COMMON_QUERY_PARAM_KEYS:
-        values = query_values.get(key)
-        if values:
-            return _normalize_external_value(values[0])
-
-    path_segments = [segment for segment in parsed_url.path.split("/") if segment]
-    for segment in reversed(path_segments):
-        normalized_segment = _normalize_external_value(segment)
-        if normalized_segment and re.search(r"\d", normalized_segment):
-            return normalized_segment
-
-    return None
 
 
 def _build_content_hash(role_title: str | None, company_name: str | None, location: str | None) -> str:
@@ -225,7 +154,35 @@ def _hash_text(value: str | None) -> str:
     return re.sub(r"\s+", " ", value).strip().lower()
 
 
-def _normalize_external_value(value: str) -> str | None:
-    normalized = value.strip().strip("/")
-    normalized = normalized.split("?")[0].split("#")[0]
-    return normalized or None
+def _normalize_job_type_output(job_type: object, description: str | None) -> str | None:
+    normalized = normalize_job_type_value(_optional_text(job_type))
+    if normalized is not None:
+        return normalized
+
+    inferred_types = extract_job_type(description or "")
+    if not inferred_types:
+        return None
+    for inferred_type in inferred_types:
+        mapped = normalize_job_type_value(inferred_type.value[0])
+        if mapped is not None:
+            return mapped
+    return None
+
+
+def _normalize_work_mode_output(
+    *,
+    explicit_work_mode: object,
+    description: str | None,
+    role_title: str | None,
+    location: str | None,
+) -> str | None:
+    for candidate in (
+        _optional_text(explicit_work_mode),
+        description,
+        role_title,
+        location,
+    ):
+        normalized = normalize_work_mode(candidate)
+        if normalized is not None:
+            return normalized
+    return None

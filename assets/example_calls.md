@@ -25,12 +25,14 @@ This file contains example MCP tool calls and their expected JSON outputs.
   "jobs": [
     {
       "id": "550e8400-e29b-41d4-a716-446655440000",
-      "external_id": "indeed_abc123",
       "company_name": "TechCorp Inc.",
       "role_title": "Software Engineer",
       "description": "We are looking for a talented Software Engineer to join our team...",
+      "description_source": "listing_api",
+      "job_type": "fulltime",
       "job_url": "https://indeed.com/viewjob?jk=abc123",
       "location": "Munich, Germany",
+      "work_mode": "on-site",
       "language": "English",
       "source_platform": "indeed",
       "scraped_at": "2026-04-05T12:00:00+00:00",
@@ -38,12 +40,14 @@ This file contains example MCP tool calls and their expected JSON outputs.
     },
     {
       "id": "550e8400-e29b-41d4-a716-446655440001",
-      "external_id": "linkedin_123456789",
       "company_name": "StartupXYZ",
       "role_title": "Senior Software Engineer",
       "description": "Join our growing team as a Senior Software Engineer...",
+      "description_source": "detail_page",
+      "job_type": "fulltime",
       "job_url": "https://linkedin.com/jobs/view/123456789",
       "location": "Berlin, Germany",
+      "work_mode": "hybrid",
       "language": "English",
       "source_platform": "linkedin",
       "scraped_at": "2026-04-05T12:00:00+00:00",
@@ -107,6 +111,29 @@ This file contains example MCP tool calls and their expected JSON outputs.
   }
 }
 ```
+
+---
+
+## Work Mode Filter and Per-Site Cap
+
+### Request
+```json
+{
+  "tool": "scrape_jobs_tool",
+  "params": {
+    "search_term": "software engineer",
+    "cities": ["Berlin"],
+    "site_name": ["stepstone", "xing"],
+    "job_type": "contract",
+    "work_mode": "on-site",
+    "results_wanted": 1
+  }
+}
+```
+
+Notes:
+- `results_wanted` is applied per selected site.
+- If a selected site returns zero jobs, that site appears in `site_errors`.
 
 ---
 

@@ -36,6 +36,7 @@ from jobspy_mcp_server.guardrails import (
     CITIES_DEFAULT,
     CITIES_MAX,
     CITIES_MIN,
+    FETCH_DESCRIPTIONS_DEFAULT,
     HOURS_OLD_DEFAULT,
     HOURS_OLD_MAX,
     HOURS_OLD_MIN,
@@ -49,6 +50,7 @@ from jobspy_mcp_server.guardrails import (
     SITES_MAX,
     SITES_MIN,
     VALID_SITES,
+    WORK_MODES,
 )
 
 # Configure logging
@@ -83,11 +85,12 @@ async def scrape_jobs_tool(
     site_name: list[str] = SITES_DEFAULT,
     results_wanted: int = RESULTS_WANTED_DEFAULT,
     job_type: str | None = None,
+    work_mode: str | None = None,
     is_remote: bool | None = None,
     hours_old: int = HOURS_OLD_DEFAULT,
     easy_apply: bool = False,
     country_indeed: str | None = None,
-    linkedin_fetch_description: bool = False,
+    linkedin_fetch_description: bool = FETCH_DESCRIPTIONS_DEFAULT,
     offset: int = OFFSET_DEFAULT,
     output_format: str = "json",
 ) -> str:
@@ -103,6 +106,7 @@ async def scrape_jobs_tool(
         site_name: Job boards to search (1-3 sites, default: linkedin)
         results_wanted: Number of job results to retrieve (1-15, default 10)
         job_type: Type of employment ('fulltime', 'parttime', 'internship', 'contract')
+        work_mode: Work mode filter ('remote', 'hybrid', 'on-site')
         is_remote: Filter for remote jobs only (None applies preference defaults)
         hours_old: Only return jobs posted within the last N hours (1-72, default 24)
         easy_apply: Filter for jobs with easy apply options
@@ -159,6 +163,12 @@ async def scrape_jobs_tool(
                 f"Maximum {SITES_MAX} sites per request, got {len(site_name)}. Choose up to {SITES_MAX} from: {VALID_SITES}"
             )
 
+        if work_mode is not None and work_mode not in WORK_MODES:
+            return _error_envelope(
+                "validation_error",
+                f"Invalid work_mode '{work_mode}'. Valid values: {WORK_MODES}",
+            )
+
         # Validate cities if provided
         if effective_cities and len(effective_cities) > CITIES_MAX:
             return _error_envelope(
@@ -194,6 +204,7 @@ async def scrape_jobs_tool(
             cities=effective_cities,
             results_wanted=results_wanted,
             job_type=job_type,
+            work_mode=work_mode,
             is_remote=effective_is_remote,
             hours_old=hours_old,
             easy_apply=easy_apply,

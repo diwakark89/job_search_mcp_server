@@ -37,12 +37,13 @@ Notes:
   "jobs": [
     {
       "id": "550e8400-e29b-41d4-a716-446655440000",
-      "external_id": "linkedin_1234567890",
       "company_name": "Acme Corp",
       "role_title": "Software Engineer",
       "description": "Job description text...",
+      "job_type": "fulltime",
       "job_url": "https://www.linkedin.com/jobs/view/1234567890",
       "location": "San Francisco, CA",
+      "work_mode": "hybrid",
       "language": "English",
       "source_platform": "linkedin",
       "scraped_at": "2026-04-09T12:00:00+00:00",
@@ -108,13 +109,14 @@ Parameters:
 | `search_term` | string or null | No | preference-derived | required if no preferred role exists | Job keywords such as `software engineer` |
 | `cities` | array[string] or null | No | preference-derived | max 5 cities | Restrict search to specific cities |
 | `site_name` | array[string] | No | `["linkedin"]` | 1 to 5 values | Sites to search |
-| `results_wanted` | integer | No | `1` | clamped to 1 to 15 | Global extraction budget per request |
+| `results_wanted` | integer | No | `1` | clamped to 1 to 15 | Per-site extraction cap per request |
 | `job_type` | string or null | No | `null` | one of `fulltime`, `parttime`, `internship`, `contract` | Employment type filter |
+| `work_mode` | string or null | No | `null` | one of `remote`, `hybrid`, `on-site` | Work mode filter |
 | `is_remote` | boolean or null | No | preference-derived | boolean | Remote-only filter |
 | `hours_old` | integer | No | `24` | clamped to 1 to 72 | Recency filter |
 | `easy_apply` | boolean | No | `false` | boolean | Easy apply filter |
 | `country_indeed` | string or null | No | preference-derived | supported country alias | Country used by Indeed and Glassdoor |
-| `linkedin_fetch_description` | boolean | No | `false` | boolean | Fetch full LinkedIn descriptions |
+| `linkedin_fetch_description` | boolean | No | `true` | boolean | Fetch full LinkedIn descriptions |
 | `offset` | integer | No | `0` | clamped to 0 to 1000 | Pagination offset |
 
 Valid `site_name` values:
@@ -125,8 +127,9 @@ Valid `site_name` values:
 
 Notes:
 
-- `results_wanted` is enforced as a global extraction budget across city fan-out.
-- Example: with `cities=["Berlin", "Munich"]` and `results_wanted=1`, extraction stops after one job is collected.
+- `results_wanted` is enforced as a per-site extraction cap across city fan-out.
+- Example: with `site_name=["stepstone", "xing"]` and `results_wanted=1`, the system targets up to one result per selected site.
+- If a selected site returns zero jobs, that site is included in `site_errors` with a descriptive message.
 
 Example MCP request:
 
@@ -309,20 +312,21 @@ Parameters:
 | `--cities` | comma-separated string | No | preference-derived | Cities to search |
 | `--country` | string | No | preference-derived | Country alias for Indeed and Glassdoor |
 | `--sites` | comma-separated string | No | `linkedin` | 1 to 3 sites |
-| `--results` | integer | No | `1` | Global extraction budget, clamped to 1 to 15 |
+| `--results` | integer | No | `1` | Per-site extraction cap, clamped to 1 to 15 |
 | `--job-type` | string | No | `null` | `fulltime`, `parttime`, `internship`, `contract` |
+| `--work-mode` | string | No | `null` | `remote`, `hybrid`, `on-site` |
 | `--remote` | flag | No | preference-derived | Remote-only search |
 | `--preferences-file` | string | No | auto-discovered | Override resume preferences file |
 | `--min-salary-eur` | integer | No | `null` | Reserved preference-style filter |
 | `--seniority` | string | No | `null` | `Junior`, `Mid`, `Senior`, `Lead` |
 | `--hours-old` | integer | No | `24` | Recency filter |
-| `--fetch-descriptions` | flag | No | `false` | Fetch full descriptions from LinkedIn or Naukri |
+| `--no-fetch-descriptions` | flag | No | `false` | Disable full-description fetching from supported sites |
 
 CLI success output: same JSON search success envelope as `scrape_jobs_tool`.
 
-CLI extraction behavior: `--results` is a global budget across city fan-out.
-If multiple default cities are configured and `--results 1` is used
-extraction stops after the first collected job.
+CLI extraction behavior: `--results` is a per-site cap across city fan-out.
+If multiple sites are configured and `--results 1` is used,
+extraction targets up to one job from each selected site.
 
 CLI error output example:
 

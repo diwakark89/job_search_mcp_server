@@ -22,9 +22,11 @@ from jobspy_mcp_server.json_output import (
 from jobspy_mcp_server.jobspy_scrapers import scrape_jobs
 from jobspy_mcp_server.preferences import derive_runtime_defaults, load_search_preferences
 from jobspy_mcp_server.guardrails import (
+    FETCH_DESCRIPTIONS_DEFAULT,
     RESULTS_WANTED_DEFAULT,
     RESULTS_WANTED_MAX,
     RESULTS_WANTED_MIN,
+    WORK_MODES,
 )
 
 VALID_SITES = [
@@ -95,6 +97,12 @@ def main() -> None:
         choices=["fulltime", "parttime", "internship", "contract"],
         help="Type of employment",
     )
+    parser.add_argument(
+        "--work-mode",
+        default=None,
+        choices=WORK_MODES,
+        help="Work mode filter: remote, hybrid, or on-site",
+    )
     remote_group = parser.add_mutually_exclusive_group()
     remote_group.add_argument(
         "--remote",
@@ -133,10 +141,11 @@ def main() -> None:
         help="Only jobs posted within last N hours (1-72, default: 24)",
     )
     parser.add_argument(
-        "--fetch-descriptions",
-        "--fetch-description",
-        action="store_true",
-        help="Fetch full job descriptions when supported by the site (slower)",
+        "--no-fetch-descriptions",
+        dest="fetch_descriptions",
+        action="store_false",
+        default=FETCH_DESCRIPTIONS_DEFAULT,
+        help="Disable fetching full job descriptions when supported by the site",
     )
     args = parser.parse_args()
 
@@ -181,6 +190,7 @@ def main() -> None:
             cities=effective_cities,
             results_wanted=results_wanted,
             job_type=args.job_type,
+            work_mode=args.work_mode,
             is_remote=effective_remote,
             hours_old=hours_old,
             country_indeed=effective_country,

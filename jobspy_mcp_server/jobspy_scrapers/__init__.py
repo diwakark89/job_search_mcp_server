@@ -15,13 +15,16 @@ from jobspy_mcp_server.jobspy_scrapers.xing import XingScraper
 from jobspy_mcp_server.jobspy_scrapers.model import JobType, Location, JobResponse, Country
 from jobspy_mcp_server.jobspy_scrapers.model import SalarySource, ScraperInput, Site
 from jobspy_mcp_server.jobspy_scrapers.util import (
-    set_logger_level,
-    extract_salary,
+    convert_to_annual,
     create_logger,
+    desired_order,
+    extract_salary,
+    infer_work_mode,
     get_enum_from_value,
     map_str_to_site,
-    convert_to_annual,
-    desired_order,
+    normalize_job_type_value,
+    normalize_work_mode,
+    set_logger_level,
 )
 from jobspy_mcp_server.jobspy_scrapers.ziprecruiter import ZipRecruiter
 
@@ -35,6 +38,7 @@ def scrape_jobs(
     google_search_term: str | None = None,
     cities: list[str] | None = None,
     is_remote: bool = False,
+    work_mode: str | None = None,
     job_type: str | None = None,
     easy_apply: bool | None = None,
     results_wanted: int = 15,
@@ -42,7 +46,7 @@ def scrape_jobs(
     proxies: list[str] | str | None = None,
     ca_cert: str | None = None,
     description_format: str = "markdown",
-    linkedin_fetch_description: bool | None = False,
+    linkedin_fetch_description: bool | None = True,
     linkedin_company_ids: list[int] | None = None,
     offset: int | None = 0,
     hours_old: int = None,
@@ -95,6 +99,7 @@ def scrape_jobs(
     }
     set_logger_level(verbose)
     job_type = get_enum_from_value(job_type) if job_type else None
+    normalized_work_mode = normalize_work_mode(work_mode)
 
     def get_site_type():
         site_types = list(Site)
@@ -129,6 +134,7 @@ def scrape_jobs(
             location=city,  # Temporarily use location field for backward compatibility with scrapers
             cities=[city] if city else None,
             is_remote=is_remote,
+            work_mode=normalized_work_mode,
             job_type=job_type,
             easy_apply=easy_apply,
             description_format=description_format,
@@ -149,23 +155,33 @@ def scrape_jobs(
         create_logger(display_name).info("finished scraping")
         return site.value, scraped_data
 
-    # Aggregate results from all cities
+    selected_site_types = get_site_type()
+
+    # Aggregate results from all cities with per-site caps.
     all_jobs_by_site = {}
     site_errors: list[dict[str, str | None]] = []
-    remaining_results = max(0, results_wanted)
+    per_site_cap = max(0, results_wanted)
+    site_counts: dict[str, int] = {site.value: 0 for site in selected_site_types}
+    site_attempted_cities: dict[str, list[str | None]] = {site.value: [] for site in selected_site_types}
+    site_found_jobs: dict[str, bool] = {site.value: False for site in selected_site_types}
     
     for city in cities_to_search:
-        if remaining_results <= 0:
+        active_sites = [site for site in selected_site_types if site_counts[site.value] < per_site_cap]
+        if not active_sites:
             break
-        scraper_input = create_scraper_input_for_city(city, remaining_results)
+        max_remaining_for_active_site = max(
+            (per_site_cap - site_counts[site.value]) for site in active_sites
+        )
+        scraper_input = create_scraper_input_for_city(city, max_remaining_for_active_site)
 
         with ThreadPoolExecutor() as executor:
             future_to_site = {
-                executor.submit(scrape_site, site, scraper_input): site for site in scraper_input.site_type
+                executor.submit(scrape_site, site, scraper_input): site for site in active_sites
             }
 
             for future in as_completed(future_to_site):
                 site = future_to_site[future]
+                site_attempted_cities[site.value].append(city)
                 try:
                     site_value, scraped_data = future.result()
                 except Exception as exc:
@@ -186,11 +202,26 @@ def scrape_jobs(
                     continue
                 if site_value not in all_jobs_by_site:
                     all_jobs_by_site[site_value] = []
-                if remaining_results <= 0:
+                site_remaining = per_site_cap - site_counts[site_value]
+                if site_remaining <= 0:
                     continue
-                jobs_to_add = scraped_data.jobs[:remaining_results]
+                jobs_to_add = scraped_data.jobs[:site_remaining]
                 all_jobs_by_site[site_value].extend(jobs_to_add)
-                remaining_results -= len(jobs_to_add)
+                site_counts[site_value] += len(jobs_to_add)
+                if jobs_to_add:
+                    site_found_jobs[site_value] = True
+
+    for site in selected_site_types:
+        if not site_found_jobs[site.value]:
+            attempted = [city for city in site_attempted_cities[site.value] if city]
+            attempted_text = f" Attempted cities: {attempted}." if attempted else ""
+            site_errors.append(
+                {
+                    "site": site.value,
+                    "city": None,
+                    "message": f"No jobs found for site with given filters.{attempted_text}",
+                }
+            )
 
     # Convert aggregated results to DataFrame format
     jobs_dfs: list[pd.DataFrame] = []
@@ -205,6 +236,7 @@ def scrape_jobs(
                 if job_data["job_type"]
                 else None
             )
+            job_data["job_type"] = normalize_job_type_value(job_data["job_type"])
             job_data["emails"] = (
                 ", ".join(job_data["emails"]) if job_data["emails"] else None
             )
@@ -254,6 +286,18 @@ def scrape_jobs(
             job_data["skills"] = (
                 ", ".join(job_data["skills"]) if job_data["skills"] else None
             )
+
+            inferred_work_mode = infer_work_mode(
+                work_from_home_type=job_data.get("work_from_home_type"),
+                is_remote=job_data.get("is_remote"),
+                title=job_data.get("title"),
+                description=job_data.get("description"),
+                location=job_data.get("location"),
+            )
+            job_data["work_mode"] = inferred_work_mode
+
+            if normalized_work_mode and inferred_work_mode != normalized_work_mode:
+                continue
 
             job_df = pd.DataFrame([job_data])
             jobs_dfs.append(job_df)

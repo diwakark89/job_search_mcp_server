@@ -26,6 +26,7 @@ from jobspy_mcp_server.jobspy_scrapers.model import JobPost
 from jobspy_mcp_server.guardrails import (
     CITIES_MAX,
     CITIES_MIN,
+    FETCH_DESCRIPTIONS_DEFAULT,
     HOURS_OLD_DEFAULT,
     HOURS_OLD_MAX,
     HOURS_OLD_MIN,
@@ -34,9 +35,9 @@ from jobspy_mcp_server.guardrails import (
     RESULTS_WANTED_DEFAULT,
     RESULTS_WANTED_MAX,
     RESULTS_WANTED_MIN,
-    RESULTS_WANTED_DEFAULT,
     SITES_MAX,
     VALID_SITES,
+    WORK_MODES,
 )
 
 
@@ -277,17 +278,31 @@ class TestInputGuardrails:
         assert payload["ok"] is False
         assert f"Maximum {SITES_MAX} sites" in payload["error"]["message"]
 
+    def test_work_mode_invalid_rejected(self, mock_context):
+        result = asyncio.run(scrape_jobs_tool(search_term="test", ctx=mock_context, work_mode="office"))
+        payload = _parse_envelope(result)
+        assert payload["ok"] is False
+        assert payload["error"]["code"] == "validation_error"
+        assert "Invalid work_mode" in payload["error"]["message"]
+
+    @patch("jobspy_mcp_server.server.scrape_jobs")
+    def test_work_mode_valid_forwarded(self, mock_scrape, mock_context):
+        mock_scrape.return_value = pd.DataFrame()
+        asyncio.run(scrape_jobs_tool(search_term="test", ctx=mock_context, work_mode=WORK_MODES[0]))
+        assert mock_scrape.call_args.kwargs["work_mode"] == WORK_MODES[0]
+
 
 class TestNormalizedJobsPayload:
     EXPECTED_JOB_KEYS = {
         "id",
-        "external_id",
         "company_name",
         "role_title",
         "description",
         "description_source",
+        "job_type",
         "job_url",
         "location",
+        "work_mode",
         "language",
         "source_platform",
         "scraped_at",
@@ -303,6 +318,87 @@ class TestNormalizedJobsPayload:
         for job in jobs:
             assert set(job.keys()) == self.EXPECTED_JOB_KEYS
             assert job["description_source"] is None
+
+    def test_job_type_inferred_from_description_when_missing(self):
+        jobs_df = pd.DataFrame(
+            [
+                {
+                    "title": "Software Engineer",
+                    "company": "Acme",
+                    "site": "linkedin",
+                    "job_url": "https://www.linkedin.com/jobs/view/1234567890",
+                    "description": "This is a full time role with backend ownership.",
+                    "description_source": "detail_page",
+                    "location": "Berlin",
+                    "job_type": None,
+                    "work_mode": None,
+                }
+            ]
+        )
+
+        payload = build_jobs_json_payload(jobs_df)
+        assert payload[0]["job_type"] == "fulltime"
+
+    def test_job_type_and_work_mode_inferred_from_pipe_delimited_description(self):
+        jobs_df = pd.DataFrame(
+            [
+                {
+                    "title": "Software Engineer",
+                    "company": "Acme",
+                    "site": "linkedin",
+                    "job_url": "https://www.linkedin.com/jobs/view/1234567890",
+                    "description": "On-site | Full-Time | Karlsruhe",
+                    "description_source": "detail_page",
+                    "location": "Karlsruhe",
+                    "job_type": None,
+                    "work_mode": None,
+                }
+            ]
+        )
+
+        payload = build_jobs_json_payload(jobs_df)
+        assert payload[0]["job_type"] == "fulltime"
+        assert payload[0]["work_mode"] == "on-site"
+
+    def test_work_mode_normalized_in_output(self):
+        jobs_df = pd.DataFrame(
+            [
+                {
+                    "title": "Platform Engineer",
+                    "company": "Acme",
+                    "site": "indeed",
+                    "job_url": "https://indeed.com/viewjob?jk=abcdef",
+                    "description": "Role description",
+                    "description_source": "listing api",
+                    "location": "Munich",
+                    "job_type": "contract",
+                    "work_mode": "Work from office",
+                }
+            ]
+        )
+
+        payload = build_jobs_json_payload(jobs_df)
+        assert payload[0]["work_mode"] == "on-site"
+
+    def test_work_mode_inferred_as_hybrid_from_description(self):
+        jobs_df = pd.DataFrame(
+            [
+                {
+                    "title": "Platform Engineer",
+                    "company": "Acme",
+                    "site": "indeed",
+                    "job_url": "https://indeed.com/viewjob?jk=abcdef",
+                    "description": "Work 1 day remotely and 4 days on-site",
+                    "description_source": "listing api",
+                    "location": "Munich",
+                    "job_type": "contract",
+                    "work_mode": None,
+                }
+            ]
+        )
+
+        payload = build_jobs_json_payload(jobs_df)
+        assert payload[0]["work_mode"] == "hybrid"
 
     @patch("jobspy_mcp_server.server.scrape_jobs")
     def test_job_payload_id_is_uuid(self, mock_scrape, mock_context, sample_jobs_df):
@@ -527,7 +623,7 @@ class TestPreferencePrecedenceCLI:
     @patch("jobspy_mcp_server.cli.scrape_jobs")
     @patch("jobspy_mcp_server.cli.derive_runtime_defaults")
     @patch("jobspy_mcp_server.cli.load_search_preferences")
-    def test_cli_fetch_description_alias_is_accepted(self, mock_load, mock_derive, mock_scrape):
+    def test_cli_no_fetch_descriptions_disables_fetching(self, mock_load, mock_derive, mock_scrape):
         mock_load.return_value = SearchPreferences([], [], [], 0, None)
         mock_derive.return_value = RuntimePreferenceDefaults(
             default_search_term="Senior Software Engineer",
@@ -547,14 +643,37 @@ class TestPreferencePrecedenceCLI:
                 "Backend Engineer",
                 "--cities",
                 "Berlin",
-                "--fetch-description",
+                "--no-fetch-descriptions",
             ],
         ):
             with pytest.raises(SystemExit) as exit_info:
                 cli_module.main()
 
         assert exit_info.value.code == 0
-        assert mock_scrape.call_args.kwargs["linkedin_fetch_description"] is True
+        assert mock_scrape.call_args.kwargs["linkedin_fetch_description"] is False
+
+    @patch("jobspy_mcp_server.cli.scrape_jobs")
+    @patch("jobspy_mcp_server.cli.derive_runtime_defaults")
+    @patch("jobspy_mcp_server.cli.load_search_preferences")
+    def test_cli_fetch_descriptions_default_is_true(self, mock_load, mock_derive, mock_scrape):
+        mock_load.return_value = SearchPreferences([], [], [], 0, None)
+        mock_derive.return_value = RuntimePreferenceDefaults(
+            default_search_term="Senior Software Engineer",
+            default_cities=["Germany"],
+            default_country_indeed="germany",
+            prefer_remote=True,
+            prefer_hybrid=True,
+            min_salary_eur=85000,
+            seniority="Senior",
+        )
+        mock_scrape.return_value = pd.DataFrame()
+
+        with patch("sys.argv", ["jobspy-search"]):
+            with pytest.raises(SystemExit) as exit_info:
+                cli_module.main()
+
+        assert exit_info.value.code == 0
+        assert mock_scrape.call_args.kwargs["linkedin_fetch_description"] is FETCH_DESCRIPTIONS_DEFAULT
 
     @patch("jobspy_mcp_server.cli.scrape_jobs")
     @patch("jobspy_mcp_server.cli.derive_runtime_defaults")
@@ -702,9 +821,9 @@ if __name__ == "__main__":
     pytest.main([__file__, "-v"])
 
 
-class TestScrapeJobsGlobalBudget:
+class TestScrapeJobsPerSiteBudget:
     @patch("jobspy_mcp_server.jobspy_scrapers.__init__.LinkedIn.scrape")
-    def test_results_wanted_global_budget_across_default_cities(self, mock_linkedin_scrape):
+    def test_results_wanted_per_site_cap_stops_after_site_reaches_cap(self, mock_linkedin_scrape):
         from jobspy_mcp_server.jobspy_scrapers import scrape_jobs
         from jobspy_mcp_server.jobspy_scrapers.model import JobPost, JobResponse
 
@@ -733,8 +852,87 @@ class TestScrapeJobsGlobalBudget:
         )
 
         assert len(jobs_df) == 1
-        # Ensure we stopped after first city due global budget exhaustion.
+        # Ensure we stopped after first city because the selected site reached its per-site cap.
         assert mock_linkedin_scrape.call_count == 1
+
+    @patch("jobspy_mcp_server.jobspy_scrapers.__init__.LinkedIn.scrape")
+    @patch("jobspy_mcp_server.jobspy_scrapers.__init__.Indeed.scrape")
+    def test_results_wanted_one_returns_one_per_site(self, mock_indeed_scrape, mock_linkedin_scrape):
+        from jobspy_mcp_server.jobspy_scrapers import scrape_jobs
+        from jobspy_mcp_server.jobspy_scrapers.model import JobPost, JobResponse
+
+        mock_linkedin_scrape.return_value = JobResponse(
+            jobs=[
+                JobPost(
+                    id="id-linkedin-1",
+                    title="LinkedIn Role",
+                    company_name="Acme",
+                    location=None,
+                    job_url="https://example.com/linkedin/1",
+                    description="desc",
+                )
+            ]
+        )
+        mock_indeed_scrape.return_value = JobResponse(
+            jobs=[
+                JobPost(
+                    id="id-indeed-1",
+                    title="Indeed Role",
+                    company_name="Acme",
+                    location=None,
+                    job_url="https://example.com/indeed/1",
+                    description="desc",
+                )
+            ]
+        )
+
+        jobs_df = scrape_jobs(
+            site_name=["linkedin", "indeed"],
+            search_term="software engineer",
+            cities=["Berlin"],
+            results_wanted=1,
+            verbose=0,
+        )
+
+        assert len(jobs_df) == 2
+        assert set(jobs_df["site"].tolist()) == {"linkedin", "indeed"}
+
+    @patch("jobspy_mcp_server.jobspy_scrapers.__init__.LinkedIn.scrape")
+    @patch("jobspy_mcp_server.jobspy_scrapers.__init__.Indeed.scrape")
+    def test_zero_result_site_adds_synthetic_site_error(self, mock_indeed_scrape, mock_linkedin_scrape):
+        from jobspy_mcp_server.jobspy_scrapers import scrape_jobs
+        from jobspy_mcp_server.jobspy_scrapers.model import JobPost, JobResponse
+
+        mock_linkedin_scrape.return_value = JobResponse(
+            jobs=[
+                JobPost(
+                    id="id-linkedin-1",
+                    title="LinkedIn Role",
+                    company_name="Acme",
+                    location=None,
+                    job_url="https://example.com/linkedin/1",
+                    description="desc",
+                )
+            ]
+        )
+        mock_indeed_scrape.return_value = JobResponse(jobs=[])
+
+        jobs_df = scrape_jobs(
+            site_name=["linkedin", "indeed"],
+            search_term="software engineer",
+            cities=["Berlin"],
+            results_wanted=1,
+            verbose=0,
+        )
+
+        assert len(jobs_df) == 1
+        assert jobs_df.iloc[0]["site"] == "linkedin"
+        site_errors = jobs_df.attrs.get("site_errors")
+        assert site_errors is not None
+        assert any(
+            item.get("site") == "indeed" and "No jobs found" in str(item.get("message"))
+            for item in site_errors
+        )
 
 
 class TestScrapeJobsErrorIsolation:

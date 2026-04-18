@@ -25,6 +25,12 @@ CITIES_DEFAULT: list[str] = []  # Empty list means no city filtering
 # Used when no work-mode preference is configured.
 IS_REMOTE_DEFAULT = True
 
+# ── work mode ─────────────────────────────────────────────────────
+WORK_MODES: list[str] = ["remote", "hybrid", "on-site"]
+
+# ── description fetching ─────────────────────────────────────────
+FETCH_DESCRIPTIONS_DEFAULT = True
+
 # ── offset (pagination) ────────────────────────────────────────
 OFFSET_MIN = 0
 OFFSET_MAX = 1000
