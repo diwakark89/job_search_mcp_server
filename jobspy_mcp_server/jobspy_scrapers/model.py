@@ -338,6 +338,10 @@ class Site(Enum):
     NAUKRI = "naukri"
     STEPSTONE = "stepstone"
     XING = "xing"
+    BERLIN_STARTUP_JOBS = "berlin_startup_jobs"
+    WELCOME_TO_THE_JUNGLE = "welcome_to_the_jungle"
+    EU_STARTUPS = "eu_startups"
+    JOIN = "join"
 
 
 class SalarySource(Enum):

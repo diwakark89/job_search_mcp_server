@@ -8,7 +8,7 @@ in the test suite is sourced from this single file.
 
 # ── results_wanted ──────────────────────────────────────────────
 RESULTS_WANTED_MIN = 1
-RESULTS_WANTED_MAX = 15
+RESULTS_WANTED_MAX = 50
 RESULTS_WANTED_DEFAULT = 1
 
 # ── hours_old (job recency window) ──────────────────────────────
@@ -50,6 +50,10 @@ VALID_SITES: list[str] = [
     "naukri",
     "stepstone",
     "xing",
+    "berlin_startup_jobs",
+    "welcome_to_the_jungle",
+    "eu_startups",
+    "join",
 ]
 
 # Kept for backward compatibility with older tests and integrations.

@@ -13,7 +13,7 @@ The scraper implementation is vendored directly in this repository; no external 
 ## Features
 
 - **4 MCP tools** — `scrape_jobs_tool`, `get_supported_countries`, `get_supported_sites`, `get_job_search_tips`
-- **9 job boards** — LinkedIn, Indeed, Glassdoor, ZipRecruiter, Google Jobs, Bayt (Middle East), Naukri (India), Stepstone (Germany/DACH), Xing (Germany)
+- **13 job boards** — LinkedIn, Indeed, Glassdoor, ZipRecruiter, Google Jobs, Bayt (Middle East), Naukri (India), Stepstone (Germany/DACH), Xing (Germany), Berlin Startup Jobs, Welcome to the Jungle, EU-Startups, join.com
 - **Normalized output schema** — `id`, `company_name`, `role_title`, `description`, `description_source`, `job_type`, `job_url`, `location`, `work_mode`, `language`, `source_platform`, `scraped_at`, `content_hash`
 - **Schema-stable JSON output** — all public tool-style APIs return JSON envelopes for consistent client parsing
 - **Advanced filtering** — job type, remote-only, posting age, city-specific, easy apply, pagination offset
@@ -73,7 +73,11 @@ jobspy-mcp-server/
 │       ├── bayt/              # Bayt (Middle East) scraper
 │       ├── naukri/            # Naukri (India) scraper
 │       ├── stepstone/         # Stepstone (Germany/DACH) scraper
-│       └── xing/              # Xing (Germany) scraper
+│       ├── xing/              # Xing (Germany) scraper
+│       ├── berlinstartupjobs/ # Berlin Startup Jobs scraper
+│       ├── welcometothejungle/# Welcome to the Jungle scraper (Algolia API)
+│       ├── eustartups/        # EU-Startups jobs board scraper
+│       └── join/              # join.com scraper
 ├── test/
 │   ├── test_jobspy_mcp.py     # Unit tests (mocked)
 │   └── test_server.py         # MCP protocol smoke test
@@ -438,7 +442,7 @@ Search for jobs across multiple job boards.
 | --- | --- | --- | --- |
 | `search_term` | string | **required** | Main search keyword(s), for example `"python developer"`. |
 | `cities` | list[string] | `[]` | List of cities to search (e.g., `["Munich", "Berlin", "Frankfurt"]`). If specified, search is limited to these cities only. Leave empty for no city filter. |
-| `site_name` | list[string] | `["linkedin"]` | Supported values: `linkedin`, `indeed`, `glassdoor`, `zip_recruiter`, `google`, `bayt`, `naukri`, `stepstone`, `xing`. Minimum 1 and maximum 5 sites per request. |
+| `site_name` | list[string] | `["linkedin"]` | Supported values: `linkedin`, `indeed`, `glassdoor`, `zip_recruiter`, `google`, `bayt`, `naukri`, `stepstone`, `xing`, `berlin_startup_jobs`, `welcome_to_the_jungle`, `eu_startups`, `join`. Minimum 1 and maximum 5 sites per request. |
 | `results_wanted` | int | `1` | Per-site desired result count. Guardrailed to 1-15 and treated as a per-site extraction cap when city fan-out is used. |
 | `job_type` | string | `null` | Supported values come from the internal `JobType` enum: `fulltime`, `parttime`, `internship`, `contract`, `temporary`, `other` and more aliases. |
 | `work_mode` | string | `null` | Supported values: `remote`, `hybrid`, `on-site`. |
@@ -631,6 +635,7 @@ No environment variables are required for basic operation. Optional runtime beha
 | Proxy support | Pass `proxies` directly into the underlying scraper if extending the server |
 | TLS certificate | Pass `ca_cert` path via the scraper layer for corporate proxies |
 | Description format | Hard-coded to `"markdown"` in `server.py`; change `description_format` to `"html"` or `"plain"` if needed |
+| ToS-restricted scrapers | Set env-var `JOBSPY_RESPECT_ROBOTS=true` to disable `welcome_to_the_jungle` and `join` scrapers (they will return zero jobs and log a warning instead of scraping) |
 
 ---
 

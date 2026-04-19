@@ -1,0 +1,24 @@
+{
+  "hits": [
+    {
+      "objectID": "wttj-1",
+      "name": "Backend Engineer",
+      "slug": "backend-engineer-1",
+      "language": "en",
+      "organization": {"slug": "acme", "name": "Acme SAS", "logo": {"url": "https://example.com/logo.png"}},
+      "offices": [{"city": "Paris", "country_code": "FR", "region": "\u00cele-de-France"}],
+      "salary": {"min": 55000, "max": 75000, "currency": "EUR", "period": "year"},
+      "remote": {"position": "fulltime"},
+      "published_at": "2026-04-12T10:00:00Z"
+    },
+    {
+      "objectID": "wttj-2",
+      "name": "Product Designer",
+      "slug": "product-designer-1",
+      "language": "en",
+      "organization": {"slug": "beta", "name": "Beta SARL"},
+      "offices": [{"city": "Lyon", "country_code": "FR"}],
+      "published_at": "2026-04-11T10:00:00Z"
+    }
+  ]
+}

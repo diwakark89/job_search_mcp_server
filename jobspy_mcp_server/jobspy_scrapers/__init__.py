@@ -5,12 +5,16 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import pandas as pd
 
 from jobspy_mcp_server.jobspy_scrapers.bayt import BaytScraper
+from jobspy_mcp_server.jobspy_scrapers.berlinstartupjobs import BerlinStartupJobsScraper
+from jobspy_mcp_server.jobspy_scrapers.eustartups import EuStartupsScraper
 from jobspy_mcp_server.jobspy_scrapers.glassdoor import Glassdoor
 from jobspy_mcp_server.jobspy_scrapers.google import Google
 from jobspy_mcp_server.jobspy_scrapers.indeed import Indeed
+from jobspy_mcp_server.jobspy_scrapers.join import JoinScraper
 from jobspy_mcp_server.jobspy_scrapers.linkedin import LinkedIn
 from jobspy_mcp_server.jobspy_scrapers.naukri import Naukri
 from jobspy_mcp_server.jobspy_scrapers.stepstone import StepstoneScraper
+from jobspy_mcp_server.jobspy_scrapers.welcometothejungle import WelcomeToTheJungleScraper
 from jobspy_mcp_server.jobspy_scrapers.xing import XingScraper
 from jobspy_mcp_server.jobspy_scrapers.model import JobType, Location, JobResponse, Country
 from jobspy_mcp_server.jobspy_scrapers.model import SalarySource, ScraperInput, Site
@@ -96,6 +100,10 @@ def scrape_jobs(
         Site.NAUKRI: Naukri,
         Site.STEPSTONE: StepstoneScraper,
         Site.XING: XingScraper,
+        Site.BERLIN_STARTUP_JOBS: BerlinStartupJobsScraper,
+        Site.WELCOME_TO_THE_JUNGLE: WelcomeToTheJungleScraper,
+        Site.EU_STARTUPS: EuStartupsScraper,
+        Site.JOIN: JoinScraper,
     }
     set_logger_level(verbose)
     job_type = get_enum_from_value(job_type) if job_type else None

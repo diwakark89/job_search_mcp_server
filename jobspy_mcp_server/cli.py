@@ -32,6 +32,7 @@ from jobspy_mcp_server.guardrails import (
 VALID_SITES = [
     "linkedin", "indeed", "glassdoor", "zip_recruiter",
     "google", "bayt", "naukri", "stepstone", "xing",
+    "berlin_startup_jobs", "welcome_to_the_jungle", "eu_startups", "join",
 ]
 
 

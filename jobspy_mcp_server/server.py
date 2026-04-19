@@ -96,7 +96,8 @@ async def scrape_jobs_tool(
 ) -> str:
     """
     Search for jobs across multiple job boards including LinkedIn, Indeed, Glassdoor,
-    ZipRecruiter, Google Jobs, Bayt, Naukri, Stepstone, and Xing.
+    ZipRecruiter, Google Jobs, Bayt, Naukri, Stepstone, Xing, Berlin Startup Jobs,
+    Welcome to the Jungle, EU-Startups, and join.com.
 
     Args:
         search_term: Job search keywords (e.g., 'software engineer', 'data scientist')
@@ -382,12 +383,36 @@ def get_supported_sites(output_format: str = "json") -> str:
                 "regions": ["germany", "dach"],
                 "reliability_note": "Useful when targeting German-speaking markets.",
             },
+            {
+                "name": "berlin_startup_jobs",
+                "description": "Curated startup roles based in Berlin (berlinstartupjobs.com).",
+                "regions": ["berlin", "germany"],
+                "reliability_note": "Best for Berlin startup ecosystem; defaults all listings to Berlin/Germany.",
+            },
+            {
+                "name": "welcome_to_the_jungle",
+                "description": "Welcome to the Jungle (welcometothejungle.com) European tech and startup jobs.",
+                "regions": ["france", "europe", "global"],
+                "reliability_note": "Backed by a public Algolia search API; disabled when JOBSPY_RESPECT_ROBOTS is set.",
+            },
+            {
+                "name": "eu_startups",
+                "description": "EU-Startups jobs board (jobs.eu-startups.com) with pan-European startup roles.",
+                "regions": ["europe"],
+                "reliability_note": "Strong for EU startup roles; standard WP Job Manager markup.",
+            },
+            {
+                "name": "join",
+                "description": "join.com aggregator of European SMB and startup roles.",
+                "regions": ["germany", "dach", "europe"],
+                "reliability_note": "Disabled when JOBSPY_RESPECT_ROBOTS is set (ToS-restricted).",
+            },
         ]
 
         usage_tips = [
             "Start with ['indeed', 'zip_recruiter'] for a reliable first pass.",
             "Use ['indeed', 'linkedin', 'glassdoor'] when you need broader coverage.",
-            "Include regional sites like bayt, naukri, stepstone, or xing for location-specific searches.",
+            "Include regional sites like bayt, naukri, stepstone, xing, berlin_startup_jobs, welcome_to_the_jungle, eu_startups, or join for location-specific searches.",
             "LinkedIn is the most restrictive source for rate limiting.",
         ]
         if output_format == "markdown":
@@ -441,7 +466,7 @@ def get_job_search_tips(output_format: str = "json") -> str:
                 "Start with 1-3 sites to keep requests fast and within guardrails.",
                 "Indeed is the most reliable baseline source.",
                 "LinkedIn often has strong listings but stricter rate limits.",
-                "Use regional sources such as naukri, bayt, stepstone, or xing when geography matters.",
+                "Use regional sources such as naukri, bayt, stepstone, xing, berlin_startup_jobs, welcome_to_the_jungle, eu_startups, or join when geography matters.",
             ],
             "performance": [
                 "Start with small result counts such as 5 or 10, then widen if needed.",
